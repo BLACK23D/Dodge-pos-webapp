@@ -1,0 +1,70 @@
+// Service worker — installable POS.
+// Network-first for the app HTML so redeploys appear on the next open
+// (no cache-clearing). Cache-first for static assets. Supabase always live.
+const CACHE = "pos-shell-v18";
+const SHELL = [
+  "./",
+  "./index.html",
+  "./config.js?v=7",
+  "./manifest.json",
+  "./fonts/inter-400.ttf",
+  "./fonts/inter-500.ttf",
+  "./fonts/inter-600.ttf",
+  "./fonts/inter-700.ttf",
+  "./fonts/inter-800.ttf",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./vendor/supabase-2.110.8.js",
+  "./vendor/html5-qrcode-2.3.8.min.js"
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  const url = new URL(req.url);
+
+  // Never cache Supabase / API / auth / storage calls — always fresh.
+  if (url.hostname.includes("supabase") || url.pathname.includes("/rest/") ||
+      url.pathname.includes("/auth/") || url.pathname.includes("/storage/")) {
+    return; // default network
+  }
+
+  const isHTML = req.mode === "navigate" ||
+    (req.headers.get("accept") || "").includes("text/html");
+  const needsFreshCopy = isHTML ||
+    url.pathname.endsWith("/config.js") ||
+    url.pathname.endsWith("/manifest.json");
+
+  if (needsFreshCopy) {
+    // Network-first: fresh app/config on every open; cached fallback offline.
+    const cacheKey = isHTML ? "./index.html" : req;
+    e.respondWith(
+      fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(cacheKey, copy));
+        return res;
+      }).catch(() => caches.match(cacheKey))
+    );
+    return;
+  }
+
+  // Cache-first for static assets; fetch and cache on first miss.
+  e.respondWith(
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(req, copy));
+      return res;
+    }))
+  );
+});

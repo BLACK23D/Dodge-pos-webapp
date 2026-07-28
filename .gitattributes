@@ -1,0 +1,3 @@
+vendor/*.js -diff
+fonts/*.ttf binary
+icons/*.png binary
