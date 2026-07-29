@@ -844,6 +844,7 @@ let activeCat="All", activeSub="All", cart=new Map(), curView="pos", checkoutReq
 let payMethod="CASH", mpesaIntent=null, activeShift=null, ownerReport=null, appLanguage="en";
 let adminShopRows=[], adminShopTotal=0, adminSummary=null, adminSearchTimer=null;
 let adminFormMode="create", adminTargetShopId=null, selectedAdminPlan="MONTHLY";
+let adminCreateRequestId=null;
 let loadDataInFlight=null, scannerLibraryPromise=null;
 
 const I18N={
@@ -1155,6 +1156,7 @@ function openShopModal(mode="create",shopId=null){
   setModalMsg("shopFormMsg","");
   if(!renewing){
     $("shopForm").reset();
+    adminCreateRequestId=newRequestId();
     selectAdminPlan("MONTHLY");
   }else{
     const shop=adminShopRows.find(item=>item.id===shopId);
@@ -1207,7 +1209,7 @@ $("shopForm").onsubmit=async(event)=>{
     }else{
       await invokeAdminAction({
         action:"create",
-        requestId:newRequestId(),
+        requestId:adminCreateRequestId||(adminCreateRequestId=newRequestId()),
         shopName:$("adminShopName").value.trim(),
         ownerName:$("adminOwnerName").value.trim(),
         ownerEmail:$("adminOwnerEmail").value.trim(),
