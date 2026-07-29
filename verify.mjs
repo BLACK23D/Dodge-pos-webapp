@@ -8,8 +8,9 @@ const requireCheck = (condition, message) => {
 };
 const read = (path) => readFile(new URL(path, root), "utf8");
 
-const [html, config, serviceWorker, vercel] = await Promise.all([
+const [html, appScript, config, serviceWorker, vercel] = await Promise.all([
   read("index.html"),
+  read("app.js"),
   read("config.js"),
   read("sw.js"),
   read("vercel.json"),
@@ -43,15 +44,33 @@ for (const [index, match] of inlineScripts.entries()) {
     failures.push(`Inline script ${index + 1} does not parse: ${error.message}`);
   }
 }
+requireCheck(inlineScripts.length === 0, "Production HTML must not contain inline scripts");
+requireCheck(!/\sonclick=|\sstyle=/i.test(html), "Production HTML contains inline behavior or styles");
+requireCheck(!/\.style\./.test(appScript), "Application script must not create inline styles");
 
 requireCheck(/ALLOW_SIGNUP:\s*false/.test(config), "Production signup must remain disabled");
+for (const gate of ["ENABLE_MPESA", "ENABLE_ETIMS", "ENABLE_AUTOMATIC_WHATSAPP"]) {
+  requireCheck(
+    new RegExp(`${gate}:\\s*false`).test(config),
+    `${gate} must remain false until provider acceptance is recorded`,
+  );
+}
 requireCheck(!/service[_-]?role/i.test(config), "Client config must not contain a service-role key");
+for (const key of ["RELEASE_VERSION", "SUPPORT_URL", "PRIVACY_URL", "TERMS_URL"]) {
+  requireCheck(new RegExp(`${key}:`).test(config), `Client config is missing ${key}`);
+}
+requireCheck(
+  appScript.includes('"BarcodeDetector" in globalThis') &&
+    !appScript.includes("Html5Qrcode"),
+  "Barcode scanning must preserve strict CSP and provide a safe support check",
+);
 requireCheck(
   vercel.includes("Strict-Transport-Security") &&
     vercel.includes("frame-ancestors 'none'") &&
     vercel.includes("object-src 'none'"),
   "Vercel security headers are incomplete",
 );
+requireCheck(!vercel.includes("'unsafe-inline'"), "CSP must not allow unsafe-inline");
 requireCheck(
   /if\s*\(req\.method\s*!==\s*"GET"/.test(serviceWorker),
   "Service worker must bypass non-GET requests",

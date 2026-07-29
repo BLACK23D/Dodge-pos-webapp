@@ -1,8 +1,8 @@
 {
-  "name": "Mobile POS with Inventory",
-  "short_name": "POS",
+  "name": "Dodge POS",
+  "short_name": "Dodge POS",
   "id": "/",
-  "description": "Kenyan mobile POS with inventory, M-PESA, shifts, supplier restocking, and offline cash sales.",
+  "description": "Kenyan mobile POS with inventory, shifts, supplier restocking, and offline cash sales.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

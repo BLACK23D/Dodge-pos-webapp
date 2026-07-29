@@ -13,7 +13,10 @@ The same application has role-aware entry points:
   stored.
 
 Shop owners receive one-time password-setup invitations. The platform does not
-generate or expose customer passwords.
+generate or expose customer passwords. Invitation links force the owner to
+choose a password before entering the shop. Afterward, the same email and
+password work from the normal sign-in screen; **Forgot password?** provides
+recovery if the password is lost.
 
 ## Deploy to Vercel
 
@@ -32,6 +35,17 @@ documented in the backend repository.
 Run `node verify.mjs` before release. GitHub Actions enforces the same
 repository, security-header, asset, syntax, and size checks on every pull
 request and push to `main`.
+
+The application deliberately ships with M-PESA, eTIMS, and automatic WhatsApp
+disabled. Enable a provider only after its credentials, sandbox acceptance
+evidence, reconciliation path, and operational owner exist. Before a real
+go-live, set `RELEASE_VERSION`, `SUPPORT_URL`, `PRIVACY_URL`, and `TERMS_URL` in
+`config.js`, then run `node release-check.mjs`. This second command is the
+business release gate and is expected to fail while those fields are blank.
+
+The browser code is split into `index.html`, `app.css`, and `app.js` so the
+production Content Security Policy can reject inline scripts, inline styles,
+and event handlers.
 
 The Supabase publishable key in `config.js` is a client identifier. Never place
 a service-role key, payment credential, signing key, or provider secret in this

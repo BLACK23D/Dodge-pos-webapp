@@ -24,4 +24,7 @@ jobs:
       - name: Repository and browser contract
         run: node verify.mjs
       - name: JavaScript syntax
-        run: node --check verify.mjs
+        run: |
+          node --check verify.mjs
+          node --check release-check.mjs
+          node --check app.js
