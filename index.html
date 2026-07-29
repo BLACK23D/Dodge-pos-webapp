@@ -12,10 +12,7 @@
 <title>Mobile POS with Inventory</title>
 <style>
   @font-face{font-family:"Inter";src:url("fonts/inter-400.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
-  @font-face{font-family:"Inter";src:url("fonts/inter-500.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
-  @font-face{font-family:"Inter";src:url("fonts/inter-600.ttf") format("truetype");font-weight:600;font-style:normal;font-display:swap}
   @font-face{font-family:"Inter";src:url("fonts/inter-700.ttf") format("truetype");font-weight:700;font-style:normal;font-display:swap}
-  @font-face{font-family:"Inter";src:url("fonts/inter-800.ttf") format("truetype");font-weight:800;font-style:normal;font-display:swap}
   :root{
     --primary:#d8ed7b; --primary-dark:#59672a; --primary-soft:#202513;
     --ink:#f7f8f2; --black:#080906; --muted:#a5a79d; --line:#30332b;
@@ -223,6 +220,74 @@
   .stk-status.ok{color:var(--ok)}.stk-status.err{color:var(--danger)}
   .lang-button{width:auto!important;min-width:48px;font-size:11px!important;font-weight:800}
 
+  /* platform administration */
+  #adminApp{min-height:100dvh;background:var(--bg);color:var(--ink)}
+  .admin-topbar{height:76px;padding:0 32px;border-bottom:1px solid #26291f;background:rgba(11,12,9,.92);
+    backdrop-filter:blur(18px);display:flex;align-items:center;position:sticky;top:0;z-index:10}
+  .admin-brand{display:flex;align-items:center;gap:11px}
+  .admin-brand img{width:38px;height:38px;border-radius:11px}
+  .admin-brand strong{display:block;font-size:14px}
+  .admin-brand small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+  .admin-topbar .sp{flex:1}
+  .admin-account{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+  .admin-account button{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:#fff;border:1px solid var(--line)}
+  .admin-main{width:min(100%,1240px);margin:0 auto;padding:44px 32px 70px}
+  .admin-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:30px}
+  .admin-heading .kicker{color:var(--primary);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.12em}
+  .admin-heading h1{margin:7px 0 0;font-size:clamp(34px,5vw,54px);letter-spacing:-.06em;line-height:1}
+  .admin-heading p{margin:10px 0 0;color:var(--muted);font-size:13px}
+  .admin-primary{min-height:44px;padding:0 18px;border-radius:999px;background:var(--primary);color:#0a0b08;font-size:12px;font-weight:800}
+  .admin-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:28px}
+  .admin-metric{padding:18px 20px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+  .admin-metric span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+  .admin-metric strong{display:block;font-size:28px;letter-spacing:-.05em;margin-top:10px}
+  .admin-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .admin-toolbar h2{margin:0;font-size:19px}
+  .admin-toolbar .sp{flex:1}
+  .admin-search{width:min(100%,300px);position:relative}
+  .admin-search input{padding:11px 14px;background:var(--surface);font-size:13px}
+  .admin-list{border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden;background:#0d0f0a}
+  .admin-row{display:grid;grid-template-columns:minmax(210px,1.5fr) minmax(150px,1fr) 120px 150px auto;gap:18px;
+    align-items:center;padding:17px 20px;border-bottom:1px solid #272a22}
+  .admin-row:last-child{border-bottom:0}
+  .admin-row.head{padding-top:12px;padding-bottom:12px;background:#12140f;color:var(--muted);font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+  .shop-name{font-size:13px;font-weight:800}
+  .shop-owner{font-size:11px;color:var(--muted);margin-top:4px}
+  .shop-plan{font-size:11px;font-weight:800}
+  .shop-expiry{font-size:11px;color:#d8dad1}
+  .shop-expiry small{display:block;color:var(--muted);margin-top:3px}
+  .status-pill{display:inline-flex;align-items:center;gap:6px;width:max-content;padding:5px 9px;border-radius:999px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .status-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .status-ACTIVE{color:var(--ok);background:var(--ok-soft)}
+  .status-PENDING{color:var(--warn);background:#342616}
+  .status-SUSPENDED,.status-EXPIRED,.status-CLOSED{color:var(--danger);background:#32171b}
+  .admin-actions{display:flex;justify-content:flex-end;gap:6px}
+  .admin-actions button{min-height:34px;padding:0 11px;border-radius:999px;background:#22251d;color:#fff;font-size:10px;font-weight:800}
+  .admin-actions button.danger{color:var(--danger);background:#32171b}
+  .admin-empty{padding:48px 24px;text-align:center;color:var(--muted);font-size:13px}
+  .admin-modal .mbox{max-width:560px;padding:28px}
+  .admin-modal .mbox h2{margin:0;font-size:27px;letter-spacing:-.045em}
+  .admin-modal .sub{color:var(--muted);font-size:13px;line-height:1.5;margin:7px 0 22px}
+  .admin-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  .admin-form-grid .wide{grid-column:1/-1}
+  .plan-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:7px}
+  .plan-option{min-height:70px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0d0f0b;color:#fff;text-align:left}
+  .plan-option strong{display:block;font-size:12px}
+  .plan-option span{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+  .plan-option.on{border-color:var(--primary);background:var(--primary-soft);box-shadow:inset 0 0 0 1px var(--primary)}
+  .admin-form-actions{display:flex;gap:9px;margin-top:22px}
+  .admin-form-actions .btn{margin:0}
+  .admin-form-actions .btn.sec{width:auto;padding-left:20px;padding-right:20px}
+  .subscription-gate{position:fixed;inset:0;z-index:35;background:radial-gradient(circle at 50% 0,rgba(216,237,123,.1),transparent 32rem),var(--bg);
+    display:grid;place-items:center;padding:24px}
+  .gate-card{width:min(100%,520px);padding:36px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow);text-align:center}
+  .gate-mark{width:58px;height:58px;border-radius:18px;background:#312418;color:var(--warn);display:grid;place-items:center;margin:0 auto 20px}
+  .gate-card h1{font-size:30px;letter-spacing:-.05em;margin:0}
+  .gate-card p{color:var(--muted);font-size:13px;line-height:1.65;margin:13px auto 22px;max-width:390px}
+  .gate-details{display:flex;justify-content:space-between;gap:16px;padding:15px;border:1px solid var(--line);border-radius:12px;text-align:left}
+  .gate-details span{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+  .gate-details strong{display:block;font-size:12px;margin-top:5px}
+
   /* drawer / sheets */
   .drawer{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:12;display:flex;align-items:flex-end;justify-content:center}
   .sheet{background:#0d0d0d;width:min(100%,480px);max-height:92%;border:1px solid #333331;border-bottom:0;border-radius:28px 28px 0 0;display:flex;flex-direction:column;box-shadow:0 -18px 50px rgba(0,0,0,.5)}
@@ -283,6 +348,28 @@
     .card{padding:32px 26px;border-radius:var(--radius-lg)}
     .connection-pill span{display:none}
     .connection-pill{width:38px;padding:0;justify-content:center}
+    .admin-topbar{height:66px;padding:0 18px}
+    .admin-account>span{display:none}
+    .admin-main{padding:28px 16px 48px}
+    .admin-heading{align-items:flex-start;flex-direction:column}
+    .admin-heading h1{font-size:38px}
+    .admin-metrics{grid-template-columns:1fr 1fr}
+    .admin-metric{padding:15px}
+    .admin-metric strong{font-size:24px}
+    .admin-toolbar{align-items:flex-start;flex-direction:column}
+    .admin-search{width:100%}
+    .admin-list{border:0;background:transparent;display:grid;gap:10px}
+    .admin-row.head{display:none}
+    .admin-row{grid-template-columns:1fr auto;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+    .admin-row>*:nth-child(2),.admin-row>*:nth-child(4){grid-column:1}
+    .admin-row>*:nth-child(3){grid-column:2;grid-row:1}
+    .admin-actions{grid-column:1/-1;justify-content:flex-start;padding-top:5px}
+    .admin-form-grid{display:block}
+    .plan-picker{grid-template-columns:1fr}
+    .plan-option{min-height:56px}
+    .admin-form-actions{flex-direction:column}
+    .admin-form-actions .btn.sec{width:100%}
+    .gate-card{padding:28px 22px}
   }
 
   @media (min-width:900px){
@@ -414,6 +501,72 @@
     <button class="btn" id="updatePasswordBtn" type="button">Update password</button>
     <div class="msg" id="passwordUpdateMsg" aria-live="polite"></div>
   </div>
+</div>
+
+<!-- PLATFORM ADMIN -->
+<div id="adminApp" class="hidden">
+  <header class="admin-topbar">
+    <div class="admin-brand"><img src="icons/icon-192.png" alt=""><div><strong>Dodge POS</strong><small>Platform administration</small></div></div>
+    <div class="sp"></div>
+    <div class="admin-account"><span id="adminEmail">Administrator</span><button id="adminLogoutBtn" type="button" aria-label="Log out">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9"/></svg>
+    </button></div>
+  </header>
+  <main class="admin-main">
+    <div class="admin-heading">
+      <div><span class="kicker">Customer operations</span><h1>Shop accounts</h1><p>Provision stores, issue secure owner invitations, and manage subscription access.</p></div>
+      <button class="admin-primary" id="newShopBtn" type="button">Add a shop</button>
+    </div>
+    <section class="admin-metrics" aria-label="Shop account summary">
+      <div class="admin-metric"><span>Total shops</span><strong id="metricShops">0</strong></div>
+      <div class="admin-metric"><span>Active</span><strong id="metricActive">0</strong></div>
+      <div class="admin-metric"><span>Due in 7 days</span><strong id="metricDue">0</strong></div>
+      <div class="admin-metric"><span>Suspended</span><strong id="metricSuspended">0</strong></div>
+    </section>
+    <div class="admin-toolbar">
+      <h2>All shops</h2><div class="sp"></div>
+      <div class="admin-search"><input id="adminSearch" type="search" placeholder="Search shop or owner" aria-label="Search shops"></div>
+    </div>
+    <div class="admin-list" id="adminShops" aria-live="polite"></div>
+  </main>
+</div>
+
+<div class="modal admin-modal hidden" id="shopModal" role="dialog" aria-modal="true" aria-labelledby="shopModalTitle">
+  <form class="mbox" id="shopForm">
+    <h2 id="shopModalTitle">Add a shop</h2>
+    <p class="sub" id="shopModalSub">Create the store and send its owner a secure password-setup invitation.</p>
+    <div class="admin-form-grid" id="shopIdentityFields">
+      <div class="wide"><label for="adminShopName">Shop name</label><input id="adminShopName" maxlength="100" placeholder="e.g. Mama Njeri Mini Mart" required></div>
+      <div><label for="adminOwnerName">Owner name</label><input id="adminOwnerName" maxlength="100" autocomplete="name" required></div>
+      <div><label for="adminOwnerPhone">Owner phone</label><input id="adminOwnerPhone" type="tel" maxlength="24" placeholder="+2547…"></div>
+      <div class="wide"><label for="adminOwnerEmail">Owner email</label><input id="adminOwnerEmail" type="email" maxlength="254" autocomplete="email" required></div>
+    </div>
+    <label>Subscription period</label>
+    <div class="plan-picker" id="planPicker">
+      <button class="plan-option" type="button" data-plan="WEEKLY"><strong>Weekly</strong><span>7 days of access</span></button>
+      <button class="plan-option on" type="button" data-plan="MONTHLY"><strong>Monthly</strong><span>One calendar month</span></button>
+      <button class="plan-option" type="button" data-plan="ANNUAL"><strong>Annual</strong><span>One full year</span></button>
+    </div>
+    <div class="msg" id="shopFormMsg" aria-live="polite"></div>
+    <div class="admin-form-actions">
+      <button class="btn" id="saveShopBtn" type="submit">Create shop &amp; invite owner</button>
+      <button class="btn sec" id="cancelShopBtn" type="button">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<div id="subscriptionGate" class="subscription-gate hidden">
+  <section class="gate-card" aria-labelledby="gateTitle">
+    <div class="gate-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+    <h1 id="gateTitle">Subscription inactive</h1>
+    <p>Your shop data remains safely stored, but sales and inventory access are paused. Contact Dodge POS to renew the account.</p>
+    <div class="gate-details">
+      <div><span>Shop</span><strong id="gateShop">—</strong></div>
+      <div><span>Plan</span><strong id="gatePlan">—</strong></div>
+      <div><span>Access ended</span><strong id="gateExpiry">—</strong></div>
+    </div>
+    <button class="btn sec" id="gateLogoutBtn" type="button">Sign out</button>
+  </section>
 </div>
 
 <!-- APP -->
@@ -647,9 +800,20 @@
 
 <script src="config.js?v=7"></script>
 <script src="vendor/supabase-2.110.8.js"></script>
-<script src="vendor/html5-qrcode-2.3.8.min.js"></script>
 <script>
 const CFG = window.POS_CONFIG || {};
+const REQUEST_TIMEOUT_MS=15000;
+function timeoutSignal(ms=REQUEST_TIMEOUT_MS){
+  if(typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
+  const controller=new AbortController();
+  setTimeout(()=>controller.abort(new DOMException("Request timed out","TimeoutError")),ms);
+  return controller.signal;
+}
+function boundedQuery(query,ms=REQUEST_TIMEOUT_MS){
+  return typeof query.abortSignal==="function"
+    ?query.abortSignal(timeoutSignal(ms))
+    :query;
+}
 let STORE_SETTINGS={
   store_name:CFG.STORE_NAME||"Mobile POS",currency:CFG.CURRENCY||"KSh ",
   tax_name:CFG.TAX_NAME||"VAT",tax_mode:"NON_VAT",
@@ -674,10 +838,13 @@ const safeImageUrl = (value)=>{
   }catch(_){ return ""; }
 };
 
-let sb, session=null, cashier="", userRole="Staff", mode="SALE", recoveringPassword=false;
+let sb, session=null, sessionContext=null, cashier="", userRole="Staff", mode="SALE", recoveringPassword=false;
 let PRODUCTS=[], STOCK={}, CUSTOMERS=[], VENDORS=[];
 let activeCat="All", activeSub="All", cart=new Map(), curView="pos", checkoutRequestId=null;
 let payMethod="CASH", mpesaIntent=null, activeShift=null, ownerReport=null, appLanguage="en";
+let adminShopRows=[], adminShopTotal=0, adminSummary=null, adminSearchTimer=null;
+let adminFormMode="create", adminTargetShopId=null, selectedAdminPlan="MONTHLY";
+let loadDataInFlight=null, scannerLibraryPromise=null;
 
 const I18N={
   en:{sale:"Sale",orders:"Orders",stock:"Stock",duka:"Duka",search:"Search products",
@@ -711,8 +878,8 @@ const CAT_TILE = {
 const tileFor=(c)=>CAT_TILE[c]||"images/cat-drinks.svg?v=2";
 const imgFor=(p)=>safeImageUrl(p.image_url)||tileFor(p.category);
 const unitOf=(p)=> mode==="SALE" ? Number(p.sales_price) : Number(p.purchase_price||0);
-const canPurchase=()=>["Staff","Manager"].includes(userRole);
-const canManage=()=>userRole==="Manager";
+const canPurchase=()=>["Owner","Staff","Manager"].includes(userRole);
+const canManage=()=>["Owner","Manager"].includes(userRole);
 const newRequestId=()=>globalThis.crypto?.randomUUID?.()||
   "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,(char)=>{
     const value=Math.floor(Math.random()*16);
@@ -740,8 +907,11 @@ const resetCheckoutRequest=()=>{ checkoutRequestId=null; };
   applyLanguage(localStorage.getItem("pos-language")||"en");
   const recoveryHint=location.hash.includes("type=recovery");
   sb.auth.getSession().then(({data})=>{
-    if(data.session&&!recoveringPassword&&!recoveryHint){ session=data.session; startApp(); }
-  });
+    if(data.session&&!recoveringPassword&&!recoveryHint){
+      session=data.session;
+      return startApp();
+    }
+  }).catch(()=>authError("Unable to connect. Check your internet connection and try again."));
 })();
 
 // ---------- auth ----------
@@ -768,7 +938,7 @@ $("authBtn").onclick=async()=>{
       else { session=data.session; startApp(); }
     }else{
       const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
-      if(error) throw error; session=data.session; startApp();
+      if(error) throw error; session=data.session; await startApp();
     }
   }catch(err){ authError(err.message||"Login failed."); }
   finally{ $("authBtn").disabled=false; $("authBtn").textContent=signup?"Create account":"Sign in"; }
@@ -826,15 +996,39 @@ function setModalMsg(id,message,type=""){
   el.className=type?`msg ${type}`:"msg";
   el.textContent=message;
 }
-$("logoutBtn").onclick=async()=>{ await sb.auth.signOut(); location.reload(); };
+async function signOut(){
+  await sb.auth.signOut();
+  location.reload();
+}
+$("logoutBtn").onclick=signOut;
+$("adminLogoutBtn").onclick=signOut;
+$("gateLogoutBtn").onclick=signOut;
 
 // ---------- start ----------
 async function startApp(){
-  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
   const u=session.user;
-  const {data:profile}=await sb.from("posinv_app_users").select("name,role").eq("id",u.id).single();
-  cashier=(profile&&profile.name)||(u.user_metadata&&u.user_metadata.name)||u.email;
-  userRole=(profile&&profile.role)||"Staff";
+  const {data:context,error:contextError}=await boundedQuery(
+    sb.rpc("posinv_get_session_context")
+  );
+  if(contextError){
+    throw new Error("The service is temporarily unavailable. Please try again.");
+  }
+  sessionContext=context||{};
+  if(sessionContext.is_platform_admin){
+    showAdminApp();
+    return;
+  }
+  if(!sessionContext.subscription_active){
+    showSubscriptionGate(sessionContext);
+    return;
+  }
+
+  $("login").classList.add("hidden");
+  $("adminApp").classList.add("hidden");
+  $("subscriptionGate").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  cashier=sessionContext.name||(u.user_metadata&&u.user_metadata.name)||u.email;
+  userRole=sessionContext.role||"Staff";
   $("whoName").textContent=`${cashier} · ${userRole}`;
   const hour=new Date().getHours();
   $("greeting").textContent=hour<12?"Good morning":hour<18?"Good afternoon":"Good evening";
@@ -844,8 +1038,211 @@ async function startApp(){
   await loadData();
   syncOfflineOrders();
 }
+
+function showSubscriptionGate(context){
+  $("login").classList.add("hidden");
+  $("app").classList.add("hidden");
+  $("adminApp").classList.add("hidden");
+  $("subscriptionGate").classList.remove("hidden");
+  $("gateShop").textContent=context.shop_name||"Unassigned";
+  $("gatePlan").textContent=context.subscription_plan||"No plan";
+  $("gateExpiry").textContent=context.subscription_ends_at
+    ?new Date(context.subscription_ends_at).toLocaleDateString("en-KE",{dateStyle:"medium"})
+    :"Not available";
+}
+
+async function showAdminApp(){
+  $("login").classList.add("hidden");
+  $("app").classList.add("hidden");
+  $("subscriptionGate").classList.add("hidden");
+  $("adminApp").classList.remove("hidden");
+  $("adminEmail").textContent=session.user.email||"Platform administrator";
+  await loadAdminShops();
+}
+
+function effectiveShopStatus(shop){
+  const expired=shop.ends_at&&new Date(shop.ends_at).getTime()<=Date.now();
+  return expired&&shop.status==="ACTIVE"?"EXPIRED":shop.status;
+}
+
+async function loadAdminShops(){
+  $("adminShops").innerHTML='<div class="admin-empty"><div class="spin"></div>Loading shop accounts…</div>';
+  const query=$("adminSearch").value.trim();
+  let {data,error}=await boundedQuery(sb.rpc("posinv_admin_list_shops",{
+    p_query:query,p_limit:100,p_offset:0
+  }));
+  // Rolling-deployment compatibility while migration 23 reaches production.
+  if(error&&/function|schema cache|p_query|could not find/i.test(error.message||"")){
+    ({data,error}=await boundedQuery(sb.rpc("posinv_admin_list_shops")));
+  }
+  if(error){
+    $("adminShops").innerHTML=`<div class="admin-empty">Could not load shops.<br>${escapeHtml(error.message)}</div>`;
+    return;
+  }
+  const paged=data&&!Array.isArray(data)&&Array.isArray(data.rows);
+  adminShopRows=paged?data.rows:(Array.isArray(data)?data:[]);
+  adminShopTotal=paged?Number(data.total||0):adminShopRows.length;
+  adminSummary=paged?data.summary:null;
+  renderAdminShops();
+}
+
+function renderAdminShops(){
+  const query=$("adminSearch").value.trim().toLowerCase();
+  const rows=adminShopRows.filter(shop=>
+    !query||
+    String(shop.name||"").toLowerCase().includes(query)||
+    String(shop.owner_email||"").toLowerCase().includes(query)
+  );
+  const active=adminSummary?Number(adminSummary.active||0):adminShopRows.filter(shop=>effectiveShopStatus(shop)==="ACTIVE").length;
+  const suspended=adminSummary?Number(adminSummary.suspended||0):adminShopRows.filter(shop=>["SUSPENDED","CLOSED"].includes(effectiveShopStatus(shop))).length;
+  const due=adminSummary?Number(adminSummary.due_soon||0):adminShopRows.filter(shop=>{
+    const remaining=shop.ends_at?new Date(shop.ends_at).getTime()-Date.now():0;
+    return effectiveShopStatus(shop)==="ACTIVE"&&remaining>0&&remaining<=7*24*60*60*1000;
+  }).length;
+  $("metricShops").textContent=(adminSummary?Number(adminSummary.shops||0):adminShopTotal).toLocaleString();
+  $("metricActive").textContent=active.toLocaleString();
+  $("metricDue").textContent=due.toLocaleString();
+  $("metricSuspended").textContent=suspended.toLocaleString();
+
+  if(!rows.length){
+    $("adminShops").innerHTML='<div class="admin-empty">No shop accounts match this search.</div>';
+    return;
+  }
+  $("adminShops").innerHTML=`
+    <div class="admin-row head"><span>Shop</span><span>Plan</span><span>Status</span><span>Access</span><span>Actions</span></div>
+    ${rows.map(shop=>{
+      const status=effectiveShopStatus(shop);
+      const end=shop.ends_at?new Date(shop.ends_at):null;
+      const remaining=end?Math.ceil((end.getTime()-Date.now())/(24*60*60*1000)):0;
+      const accessLabel=end?end.toLocaleDateString("en-KE",{dateStyle:"medium"}):"No entitlement";
+      const accessMeta=end&&remaining>0?`${remaining} day${remaining===1?"":"s"} remaining`:"Renewal required";
+      const statusAction=status==="SUSPENDED"
+        ?`<button type="button" data-admin-action="activate" data-shop-id="${escapeHtml(shop.id)}">Activate</button>`
+        :status==="ACTIVE"
+          ?`<button class="danger" type="button" data-admin-action="suspend" data-shop-id="${escapeHtml(shop.id)}">Suspend</button>`
+          :"";
+      return `<div class="admin-row">
+        <div><div class="shop-name">${escapeHtml(shop.name)}</div><div class="shop-owner">${escapeHtml(shop.owner_email)} · ${Number(shop.products||0).toLocaleString()} products</div></div>
+        <div class="shop-plan">${escapeHtml(shop.plan||"No plan")}</div>
+        <span class="status-pill status-${escapeHtml(status)}">${escapeHtml(status)}</span>
+        <div class="shop-expiry">${escapeHtml(accessLabel)}<small>${escapeHtml(accessMeta)}</small></div>
+        <div class="admin-actions">
+          <button type="button" data-admin-action="renew" data-shop-id="${escapeHtml(shop.id)}">Renew</button>
+          ${statusAction}
+        </div>
+      </div>`;
+    }).join("")}
+    ${adminShopTotal>rows.length?`<div class="admin-empty">Showing ${rows.length.toLocaleString()} of ${adminShopTotal.toLocaleString()} shops. Search by shop or owner email to narrow the list.</div>`:""}`;
+}
+
+function selectAdminPlan(plan){
+  selectedAdminPlan=plan;
+  $("planPicker").querySelectorAll("[data-plan]").forEach(button=>
+    button.classList.toggle("on",button.dataset.plan===plan)
+  );
+}
+
+function openShopModal(mode="create",shopId=null){
+  adminFormMode=mode;
+  adminTargetShopId=shopId;
+  const renewing=mode==="renew";
+  $("shopModalTitle").textContent=renewing?"Renew subscription":"Add a shop";
+  $("shopModalSub").textContent=renewing
+    ?"Extend this shop’s access from its current expiry date."
+    :"Create the store and send its owner a secure password-setup invitation.";
+  $("shopIdentityFields").classList.toggle("hidden",renewing);
+  $("saveShopBtn").textContent=renewing?"Confirm renewal":"Create shop & invite owner";
+  setModalMsg("shopFormMsg","");
+  if(!renewing){
+    $("shopForm").reset();
+    selectAdminPlan("MONTHLY");
+  }else{
+    const shop=adminShopRows.find(item=>item.id===shopId);
+    selectAdminPlan(shop&&["WEEKLY","MONTHLY","ANNUAL"].includes(shop.plan)?shop.plan:"MONTHLY");
+  }
+  $("shopModal").classList.remove("hidden");
+  setTimeout(()=>(renewing?$("planPicker").querySelector(".on"):$("adminShopName")).focus(),0);
+}
+
+function closeShopModal(){
+  $("shopModal").classList.add("hidden");
+  $("newShopBtn").focus();
+}
+
+async function invokeAdminAction(body){
+  const {data,error}=await sb.functions.invoke("admin-provision-shop",{body});
+  if(error){
+    let message=error.message||"Request failed";
+    try{
+      const payload=await error.context.json();
+      if(payload&&payload.error)message=payload.error;
+    }catch(_){}
+    throw new Error(message);
+  }
+  return data;
+}
+
+$("newShopBtn").onclick=()=>openShopModal();
+$("cancelShopBtn").onclick=closeShopModal;
+$("adminSearch").oninput=()=>{
+  clearTimeout(adminSearchTimer);
+  adminSearchTimer=setTimeout(loadAdminShops,300);
+};
+$("planPicker").onclick=(event)=>{
+  const button=event.target.closest("[data-plan]");
+  if(button)selectAdminPlan(button.dataset.plan);
+};
+$("shopForm").onsubmit=async(event)=>{
+  event.preventDefault();
+  const button=$("saveShopBtn");
+  button.disabled=true;
+  setModalMsg("shopFormMsg","");
+  try{
+    if(adminFormMode==="renew"){
+      await invokeAdminAction({
+        action:"renew",
+        shopId:adminTargetShopId,
+        plan:selectedAdminPlan
+      });
+    }else{
+      await invokeAdminAction({
+        action:"create",
+        requestId:newRequestId(),
+        shopName:$("adminShopName").value.trim(),
+        ownerName:$("adminOwnerName").value.trim(),
+        ownerEmail:$("adminOwnerEmail").value.trim(),
+        ownerPhone:$("adminOwnerPhone").value.trim()||null,
+        plan:selectedAdminPlan
+      });
+    }
+    closeShopModal();
+    await loadAdminShops();
+  }catch(error){
+    setModalMsg("shopFormMsg",error.message||"Request failed","err");
+  }finally{
+    button.disabled=false;
+  }
+};
+$("adminShops").onclick=async(event)=>{
+  const button=event.target.closest("[data-admin-action]");
+  if(!button)return;
+  const action=button.dataset.adminAction,shopId=button.dataset.shopId;
+  if(action==="renew"){openShopModal("renew",shopId);return;}
+  const shop=adminShopRows.find(item=>item.id===shopId);
+  const verb=action==="suspend"?"suspend":"activate";
+  if(!confirm(`${verb[0].toUpperCase()+verb.slice(1)} ${shop?shop.name:"this shop"}?`))return;
+  button.disabled=true;
+  try{
+    await invokeAdminAction({action,shopId});
+    await loadAdminShops();
+  }catch(error){
+    alert(error.message||"Could not update the shop");
+  }finally{
+    button.disabled=false;
+  }
+};
 async function loadKenyaSettings(){
-  const {data,error}=await sb.rpc("posinv_get_kenya_settings");
+  const {data,error}=await boundedQuery(sb.rpc("posinv_get_kenya_settings"));
   if(!error&&data){
     STORE_SETTINGS={...STORE_SETTINGS,...data};
     $("brandName").textContent=STORE_SETTINGS.store_name;
@@ -858,8 +1255,11 @@ async function loadKenyaSettings(){
 }
 async function fetchAllRows(buildQuery,maxRows=20000){
   const pageSize=1000,rows=[];
+  const signal=timeoutSignal();
   for(let from=0;from<maxRows;from+=pageSize){
-    const {data,error}=await buildQuery().range(from,from+pageSize-1);
+    let query=buildQuery().range(from,from+pageSize-1);
+    if(typeof query.abortSignal==="function")query=query.abortSignal(signal);
+    const {data,error}=await query;
     if(error)return {data:null,error};
     const page=data||[];
     rows.push(...page);
@@ -868,6 +1268,11 @@ async function fetchAllRows(buildQuery,maxRows=20000){
   return {data:null,error:new Error(`Catalog exceeds the supported limit of ${maxRows.toLocaleString()} rows`)};
 }
 async function loadData(){
+  if(loadDataInFlight)return loadDataInFlight;
+  loadDataInFlight=loadDataOnce().finally(()=>{loadDataInFlight=null;});
+  return loadDataInFlight;
+}
+async function loadDataOnce(){
   $("grid").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';
   const [
     {data:prods,error:productsError},
@@ -875,7 +1280,7 @@ async function loadData(){
     {data:cust,error:customersError},
     {data:vend,error:vendorsError}
   ]=await Promise.all([
-    fetchAllRows(()=>sb.from("posinv_products").select("sku,name,category,subcategory,sales_price,purchase_price,image_url,tax_category,unit_type,reorder_level,preferred_vendor,batch_tracked,expiry_tracked").eq("active",true).order("name")),
+    fetchAllRows(()=>sb.from("posinv_products").select("sku,barcode,name,category,subcategory,sales_price,purchase_price,image_url,tax_category,unit_type,reorder_level,preferred_vendor,batch_tracked,expiry_tracked").eq("active",true).order("name")),
     fetchAllRows(()=>sb.from("posinv_inventory").select("sku,on_hand").order("sku")),
     fetchAllRows(()=>sb.from("posinv_customers").select("name").order("name")),
     fetchAllRows(()=>sb.from("posinv_vendors").select("name").order("name"))
@@ -944,7 +1349,7 @@ function renderGrid(){
   let list=PRODUCTS.filter(p=>{
     const okC=activeCat==="All"||p.category===activeCat;
     const okS=activeSub==="All"||p.subcategory===activeSub;
-    const okQ=!q||p.name.toLowerCase().includes(q)||String(p.sku).toLowerCase().includes(q);
+    const okQ=!q||p.name.toLowerCase().includes(q)||String(p.barcode||p.sku).toLowerCase().includes(q);
     return okC&&okS&&okQ;
   });
   if(!list.length){ $("grid").innerHTML='<div class="empty">No products match.</div>'; return; }
@@ -1110,8 +1515,13 @@ async function sendStkPush(){
     $("stkStatus").textContent=data?.message||"Check the customer’s phone.";
     for(let attempt=0;attempt<45;attempt++){
       await new Promise(resolve=>setTimeout(resolve,2000));
-      const {data:intent,error:intentError}=await sb.from("posinv_payment_intents")
-        .select("status,mpesa_receipt,result_description").eq("id",checkoutRequestId).single();
+      const {data:intent,error:intentError}=await boundedQuery(
+        sb.from("posinv_payment_intents")
+          .select("status,mpesa_receipt,result_description")
+          .eq("id",checkoutRequestId)
+          .single(),
+        10000
+      );
       if(intentError)continue;
       mpesaIntent=intent;
       if(intent.status==="CONFIRMED"){
@@ -1189,7 +1599,10 @@ async function finalize(payment){
       cart.clear();resetCheckoutRequest();renderCartBar();closeCart();renderGrid();updateOfflineState();
       return;
     }
-    const {data:order,error:oe}=await sb.rpc("posinv_create_order_ke",payload).single();
+    const {data:order,error:oe}=await boundedQuery(
+      sb.rpc("posinv_create_order_ke",payload).single(),
+      20000
+    );
     if(oe) throw oe;
     const serverGrand=Number(order.total_paid);
     showReceipt(order,items,{
@@ -1331,16 +1744,28 @@ function restock(sku){ if(mode!=="PURCHASE") setMode("PURCHASE"); addToCart(sku)
 // ---------- barcode scan ----------
 let scanner=null;
 $("scanBtn").onclick=startScan;
+function loadScannerLibrary(){
+  if(globalThis.Html5Qrcode)return Promise.resolve();
+  if(scannerLibraryPromise)return scannerLibraryPromise;
+  scannerLibraryPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    script.src="vendor/html5-qrcode-2.3.8.min.js";
+    script.onload=resolve;
+    script.onerror=()=>reject(new Error("Barcode scanner could not load"));
+    document.head.appendChild(script);
+  }).catch(error=>{scannerLibraryPromise=null;throw error;});
+  return scannerLibraryPromise;
+}
 async function startScan(){
   $("scanModal").classList.remove("hidden");
-  try{ scanner=new Html5Qrcode("reader");
+  try{ await loadScannerLibrary();scanner=new Html5Qrcode("reader");
     await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:150}},(txt)=>onScan(txt),()=>{});
   }catch(err){ stopScan(); alert("Camera unavailable: "+(err.message||err)+"\nType the SKU instead."); }
 }
 async function stopScan(){ try{ if(scanner){ await scanner.stop(); scanner.clear(); } }catch(e){} scanner=null; $("scanModal").classList.add("hidden"); }
 async function onScan(code){
   code=String(code).trim();
-  const hit=PRODUCTS.find(p=>String(p.sku)===code); stopScan();
+  const hit=PRODUCTS.find(p=>String(p.barcode||p.sku)===code); stopScan();
   if(hit){ addToCart(hit.sku); openCart(); return; }
   if(!canManage()){
     alert("This barcode is not in the catalog. Ask a Manager to add the product.");
@@ -1393,13 +1818,13 @@ async function saveProduct(){
     if(addImgFile){
       try{
         const ext=(addImgFile.name.split(".").pop()||"jpg").toLowerCase();
-        const path=`${sku}-${Date.now()}.${ext}`;
+        const path=`${sessionContext.shop_id}/${sku}-${Date.now()}.${ext}`;
         const {error:ue}=await sb.storage.from("product-images").upload(path,addImgFile,{upsert:true,contentType:addImgFile.type});
         if(ue) throw ue;
         image_url=sb.storage.from("product-images").getPublicUrl(path).data.publicUrl;
       }catch(ue){ alert("Saved without the photo — to enable photo uploads run 06_products_and_storage.sql.\n("+(ue.message||ue)+")"); }
     }
-    const {error}=await sb.rpc("posinv_add_product_ke",{
+    const {data:createdSku,error}=await sb.rpc("posinv_add_product_ke",{
       p_sku:sku,
       p_name:name,
       p_category:cat,
@@ -1418,7 +1843,7 @@ async function saveProduct(){
     if(error) throw error;
     $("addModal").classList.add("hidden");
     await loadData();
-    addToCart(sku); openCart();
+    addToCart(createdSku); openCart();
   }catch(err){ alert("Could not save product: "+(err.message||err)); }
   finally{ $("apSave").disabled=false; $("apSave").textContent="Save product"; }
 }
@@ -1477,7 +1902,10 @@ async function syncOfflineOrders(){
   try{
     const queued=await listOfflineOrders();
     for(const order of queued){
-      const {error}=await sb.rpc("posinv_create_order_ke",order.payload).single();
+      const {error}=await boundedQuery(
+        sb.rpc("posinv_create_order_ke",order.payload).single(),
+        20000
+      );
       if(error){
         if(/stock|inactive|unknown product/i.test(error.message||"")){
           alert(`Queued sale needs attention: ${error.message}`);
@@ -1499,7 +1927,10 @@ async function updateOfflineState(){
   connectionPill.querySelector("span").textContent=navigator.onLine?"Connected":"Offline";
   $("opsOfflineQueue").textContent=count?`${count} offline cash sale${count===1?"":"s"} waiting to sync`:"";
 }
-window.addEventListener("online",()=>{updateOfflineState();syncOfflineOrders();});
+window.addEventListener("online",()=>{
+  updateOfflineState();
+  setTimeout(syncOfflineOrders,Math.floor(Math.random()*3000));
+});
 window.addEventListener("offline",updateOfflineState);
 updateOfflineState();
 

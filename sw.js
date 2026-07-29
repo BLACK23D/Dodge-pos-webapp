@@ -1,21 +1,17 @@
 // Service worker — installable POS.
 // Network-first for the app HTML so redeploys appear on the next open
 // (no cache-clearing). Cache-first for static assets. Supabase always live.
-const CACHE = "pos-shell-v19";
+const CACHE = "pos-shell-v21";
 const SHELL = [
   "./",
   "./index.html",
   "./config.js?v=7",
   "./manifest.json",
   "./fonts/inter-400.ttf",
-  "./fonts/inter-500.ttf",
-  "./fonts/inter-600.ttf",
   "./fonts/inter-700.ttf",
-  "./fonts/inter-800.ttf",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./vendor/supabase-2.110.8.js",
-  "./vendor/html5-qrcode-2.3.8.min.js"
+  "./vendor/supabase-2.110.8.js"
 ];
 
 self.addEventListener("install", (e) => {
@@ -34,6 +30,10 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
 
+  // Cache API only supports GET. Never interfere with writes or cross-origin
+  // requests; those need their own freshness, retry, and security semantics.
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+
   // Never cache Supabase / API / auth / storage calls — always fresh.
   if (url.hostname.includes("supabase") || url.pathname.includes("/rest/") ||
       url.pathname.includes("/auth/") || url.pathname.includes("/storage/")) {
@@ -51,6 +51,7 @@ self.addEventListener("fetch", (e) => {
     const cacheKey = isHTML ? "./index.html" : req;
     e.respondWith(
       fetch(req).then((res) => {
+        if (!res.ok) return res;
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(cacheKey, copy));
         return res;
@@ -62,6 +63,7 @@ self.addEventListener("fetch", (e) => {
   // Cache-first for static assets; fetch and cache on first miss.
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (!res.ok) return res;
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy));
       return res;
