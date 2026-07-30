@@ -1,13 +1,13 @@
 // Service worker — installable POS.
 // Network-first for the app HTML so redeploys appear on the next open
 // (no cache-clearing). Cache-first for static assets. Supabase always live.
-const CACHE = "pos-shell-v22";
+const CACHE = "pos-shell-v23";
 const SHELL = [
   "./",
   "./index.html",
   "./app.css?v=1",
-  "./app.js?v=1",
-  "./config.js?v=7",
+  "./app.js?v=2",
+  "./config.js?v=8",
   "./manifest.json",
   "./fonts/inter-400.ttf",
   "./fonts/inter-700.ttf",

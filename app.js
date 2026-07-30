@@ -11,6 +11,12 @@ function boundedQuery(query,ms=REQUEST_TIMEOUT_MS){
     ?query.abortSignal(timeoutSignal(ms))
     :query;
 }
+function boundedFetch(input,init={}){
+  return fetch(input,{
+    ...init,
+    signal:init.signal||timeoutSignal()
+  });
+}
 let STORE_SETTINGS={
   store_name:CFG.STORE_NAME||"Dodge POS",currency:CFG.CURRENCY||"KSh ",
   tax_name:CFG.TAX_NAME||"VAT",tax_mode:"NON_VAT",
@@ -125,7 +131,7 @@ let payMethod="CASH", mpesaIntent=null, activeShift=null, ownerReport=null, appL
 let adminShopRows=[], adminShopTotal=0, adminSummary=null, adminSearchTimer=null;
 let adminFormMode="create", adminTargetShopId=null, selectedAdminPlan="MONTHLY";
 let adminCreateRequestId=null;
-let loadDataInFlight=null;
+let loadDataInFlight=null,bypassCatalogCacheOnce=false;
 
 const I18N={
   en:{sale:"Sale",orders:"Orders",stock:"Stock",duka:"Duka",search:"Search products",
@@ -236,7 +242,9 @@ function configureReleaseLinks(){
   if(!CFG.SUPABASE_URL || CFG.SUPABASE_URL.includes("YOUR-PROJECT")){
     authError("⚠️ Add your Supabase URL and anon key to config.js first."); return;
   }
-  sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+  sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY,{
+    global:{fetch:boundedFetch}
+  });
   sb.auth.onAuthStateChange((event,newSession)=>{
     if(event==="PASSWORD_RECOVERY"||(event==="SIGNED_IN"&&newSession&&needsPasswordSetup(newSession.user))){
       recoveringPassword=true;
@@ -636,6 +644,50 @@ async function fetchAllRows(buildQuery,maxRows=5000){
   }
   return {data:null,error:new Error(`Catalog exceeds the supported limit of ${maxRows.toLocaleString()} rows`)};
 }
+async function loadCatalogDirect(){
+  const {data:products,error}=await fetchAllRows(
+    ()=>sb.from("posinv_products").select("sku,barcode,name,category,subcategory,sales_price,purchase_price,image_url,tax_category,unit_type,reorder_level,preferred_vendor,batch_tracked,expiry_tracked").eq("active",true).order("name")
+  );
+  return {data:error?null:{products:products||[]},error};
+}
+async function loadCatalog(){
+  const bypass=bypassCatalogCacheOnce;
+  bypassCatalogCacheOnce=false;
+  if(CFG.ENABLE_CATALOG_CACHE!==true||bypass)return loadCatalogDirect();
+  const {data,error}=await sb.functions.invoke("catalog-read",{
+    body:{action:"read"}
+  });
+  const catalog=data?.catalog;
+  const validProducts=Array.isArray(catalog?.products)&&catalog.products.length<=5000&&catalog.products.every(product=>
+    product&&typeof product==="object"&&
+    typeof product.sku==="string"&&product.sku.length>0&&product.sku.length<=80&&
+    typeof product.name==="string"&&product.name.length>0&&product.name.length<=200&&
+    Number.isFinite(Number(product.sales_price))&&Number.isFinite(Number(product.purchase_price))
+  );
+  if(!error&&catalog&&validProducts){
+    return {data:catalog,error:null};
+  }
+  reportClientError(error||new Error("Invalid cached catalog response"),"catalog-cache");
+  return loadCatalogDirect();
+}
+async function invalidateCatalogCache(){
+  if(CFG.ENABLE_CATALOG_CACHE!==true)return true;
+  try{
+    const {data,error}=await sb.functions.invoke("catalog-read",{
+      body:{action:"invalidate"}
+    });
+    if(error||data?.invalidated!==true){
+      bypassCatalogCacheOnce=true;
+      if(error)reportClientError(error,"catalog-cache-invalidation");
+      return false;
+    }
+    return true;
+  }catch(error){
+    bypassCatalogCacheOnce=true;
+    reportClientError(error,"catalog-cache-invalidation");
+    return false;
+  }
+}
 async function loadData(){
   if(loadDataInFlight)return loadDataInFlight;
   loadDataInFlight=loadDataOnce().finally(()=>{loadDataInFlight=null;});
@@ -644,23 +696,24 @@ async function loadData(){
 async function loadDataOnce(){
   $("grid").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';
   const [
-    {data:prods,error:productsError},
+    {data:catalog,error:catalogError},
     {data:inv,error:inventoryError},
-    {data:cust,error:customersError},
-    {data:vend,error:vendorsError}
+    {data:customers,error:customersError},
+    {data:vendors,error:vendorsError}
   ]=await Promise.all([
-    fetchAllRows(()=>sb.from("posinv_products").select("sku,barcode,name,category,subcategory,sales_price,purchase_price,image_url,tax_category,unit_type,reorder_level,preferred_vendor,batch_tracked,expiry_tracked").eq("active",true).order("name")),
+    loadCatalog(),
     fetchAllRows(()=>sb.from("posinv_inventory").select("sku,on_hand").order("sku")),
     fetchAllRows(()=>sb.from("posinv_customers").select("name").order("name"),1000),
     fetchAllRows(()=>sb.from("posinv_vendors").select("name").order("name"),1000)
   ]);
-  const loadError=productsError||inventoryError||customersError||vendorsError;
+  const loadError=catalogError||inventoryError||customersError||vendorsError;
   if(loadError){
     $("grid").innerHTML='<div class="empty">Could not load POS data.<br>'+escapeHtml(loadError.message)+'</div>';
     return;
   }
-  PRODUCTS=await hydrateProductImages(prods||[]); STOCK={}; (inv||[]).forEach(r=>STOCK[r.sku]=Number(r.on_hand));
-  CUSTOMERS=(cust||[]).map(c=>c.name); VENDORS=(vend||[]).map(v=>v.name);
+  PRODUCTS=await hydrateProductImages(catalog.products||[]); STOCK={}; (inv||[]).forEach(r=>STOCK[r.sku]=Number(r.on_hand));
+  CUSTOMERS=(customers||[]).map(customer=>customer.name);
+  VENDORS=(vendors||[]).map(vendor=>vendor.name);
   fillParty(); buildCats(); updateOverview(); renderGrid();
 }
 
@@ -1316,6 +1369,7 @@ async function saveProduct(){
     });
     if(error) throw error;
     closeDialog("addModal","addBtn");
+    await invalidateCatalogCache();
     await loadData();
     addToCart(createdSku); openCart();
   }catch(err){ notify("Could not save product: "+(err.message||err)); }

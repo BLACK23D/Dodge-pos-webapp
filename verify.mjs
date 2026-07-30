@@ -56,6 +56,10 @@ for (const gate of ["ENABLE_MPESA", "ENABLE_ETIMS", "ENABLE_AUTOMATIC_WHATSAPP"]
   );
 }
 requireCheck(!/service[_-]?role/i.test(config), "Client config must not contain a service-role key");
+requireCheck(
+  /ENABLE_CATALOG_CACHE:\s*false/.test(config),
+  "Catalog cache must remain disabled until the Edge Function and Redis secrets are deployed",
+);
 for (const key of ["RELEASE_VERSION", "SUPPORT_URL", "PRIVACY_URL", "TERMS_URL"]) {
   requireCheck(new RegExp(`${key}:`).test(config), `Client config is missing ${key}`);
 }
@@ -63,6 +67,12 @@ requireCheck(
   appScript.includes('"BarcodeDetector" in globalThis') &&
     !appScript.includes("Html5Qrcode"),
   "Barcode scanning must preserve strict CSP and provide a safe support check",
+);
+requireCheck(
+  appScript.includes('functions.invoke("catalog-read"') &&
+    appScript.includes("loadCatalogDirect()") &&
+    appScript.includes("bypassCatalogCacheOnce=true"),
+  "Catalog caching must retain database fallback and invalidation bypass",
 );
 requireCheck(
   vercel.includes("Strict-Transport-Security") &&

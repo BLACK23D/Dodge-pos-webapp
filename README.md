@@ -47,6 +47,20 @@ The browser code is split into `index.html`, `app.css`, and `app.js` so the
 production Content Security Policy can reject inline scripts, inline styles,
 and event handlers.
 
+## Redis catalog cache
+
+The optional Redis cache is server-side only. Deploy backend migration 26 and
+the `catalog-read` Supabase Edge Function, set its
+`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` secrets, verify cache
+HIT/MISS/STALE behavior in staging, and only then set
+`ENABLE_CATALOG_CACHE: true` in `config.js`.
+
+The cache contains only tenant-scoped product metadata for 30 seconds, with a
+five-minute stale recovery copy. Customer/vendor names, inventory,
+subscriptions, settings, payments, shifts, orders, and checkout are never
+cached. If Redis or the Edge Function fails, the client falls back to direct
+RLS-protected Supabase reads.
+
 The Supabase publishable key in `config.js` is a client identifier. Never place
 a service-role key, payment credential, signing key, or provider secret in this
 repository.

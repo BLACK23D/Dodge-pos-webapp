@@ -14,6 +14,7 @@ window.POS_CONFIG = {
   SUPPORT_URL: "",
   PRIVACY_URL: "",
   TERMS_URL: "",
+  ENABLE_CATALOG_CACHE: false,
   ENABLE_MPESA: false,
   ENABLE_ETIMS: false,
   ENABLE_AUTOMATIC_WHATSAPP: false
