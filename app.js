@@ -137,6 +137,9 @@ let adminCreateRequestId=null;
 let loadDataInFlight=null,bypassCatalogCacheOnce=false;
 let adminPage=0;
 let catalogRenderLimit=80;
+let catalogServerPaging=null,catalogCursor=null,catalogHasMore=false,catalogTotal=0,catalogFacets=[],catalogSummary=null;
+let catalogSearchTimer=null,catalogRequestSequence=0;
+let LOW_STOCK_ROWS=[],lowStockCursor=null,lowStockHasMore=false;
 const ADMIN_PAGE_SIZE=50,CATALOG_RENDER_STEP=80;
 
 const I18N={
@@ -700,6 +703,65 @@ async function loadCatalog(){
   reportClientError(error||new Error("Invalid cached catalog response"),"catalog-cache");
   return loadCatalogDirect();
 }
+function isMissingPagedCatalogRpc(error){
+  const message=String(error?.message||error||"").toLowerCase();
+  return error?.code==="PGRST202"||error?.code==="42883"||message.includes("schema cache")||message.includes("could not find the function");
+}
+function catalogPageArgs(cursor=null){
+  return {
+    p_query:$('search').value.trim()||null,
+    p_category:activeCat==="All"?null:activeCat,
+    p_subcategory:activeSub==="All"?null:activeSub,
+    p_after_name:cursor?.name||null,
+    p_after_sku:cursor?.sku||null,
+    p_limit:CATALOG_RENDER_STEP
+  };
+}
+function validCatalogPage(data){
+  return data&&data.version===1&&Array.isArray(data.products)&&data.products.length<=CATALOG_RENDER_STEP&&
+    data.products.every(product=>product&&typeof product.sku==="string"&&typeof product.name==="string"&&Number.isFinite(Number(product.on_hand)));
+}
+async function requestCatalogPage(cursor=null){
+  const {data,error}=await boundedQuery(sb.rpc("posinv_get_catalog_page",catalogPageArgs(cursor)));
+  if(error||!validCatalogPage(data))return {data:null,error:error||new Error("Invalid paginated catalog response")};
+  return {data,error:null};
+}
+async function applyCatalogPage(page,append=false){
+  const hydrated=await hydrateProductImages(page.products||[]);
+  const existing=append?new Map(PRODUCTS.map(product=>[product.sku,product])):new Map();
+  hydrated.forEach(product=>existing.set(product.sku,product));
+  PRODUCTS=[...existing.values()];
+  if(!append)STOCK={};
+  hydrated.forEach(product=>{STOCK[product.sku]=Number(product.on_hand);});
+  catalogCursor=page.next_cursor||null;
+  catalogHasMore=page.has_more===true;
+  catalogTotal=Number(page.total||PRODUCTS.length);
+  catalogFacets=Array.isArray(page.facets)?page.facets:catalogFacets;
+  catalogSummary=page.summary||catalogSummary;
+}
+async function loadLegacyCatalogState(){
+  const [{data:catalog,error:catalogError},{data:inv,error:inventoryError}]=await Promise.all([
+    loadCatalog(),
+    fetchAllRows(()=>sb.from("posinv_inventory").select("sku,on_hand").order("sku"))
+  ]);
+  const error=catalogError||inventoryError;
+  if(error)return {error};
+  catalogServerPaging=false;catalogCursor=null;catalogHasMore=false;catalogFacets=[];catalogSummary=null;
+  PRODUCTS=await hydrateProductImages(catalog.products||[]);STOCK={};
+  (inv||[]).forEach(row=>{STOCK[row.sku]=Number(row.on_hand);});
+  catalogTotal=PRODUCTS.length;
+  return {error:null};
+}
+async function loadInitialCatalogState(){
+  const page=await requestCatalogPage();
+  if(page.error){
+    if(isMissingPagedCatalogRpc(page.error))return loadLegacyCatalogState();
+    return {error:page.error};
+  }
+  catalogServerPaging=true;
+  await applyCatalogPage(page.data,false);
+  return {error:null};
+}
 async function invalidateCatalogCache(){
   if(CFG.ENABLE_CATALOG_CACHE!==true)return true;
   try{
@@ -724,36 +786,54 @@ async function loadData(){
   return loadDataInFlight;
 }
 async function loadDataOnce(){
+  catalogRequestSequence++;
   $("grid").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';
   const [
-    {data:catalog,error:catalogError},
-    {data:inv,error:inventoryError},
+    catalogState,
     {data:customers,error:customersError},
     {data:vendors,error:vendorsError}
   ]=await Promise.all([
-    loadCatalog(),
-    fetchAllRows(()=>sb.from("posinv_inventory").select("sku,on_hand").order("sku")),
+    loadInitialCatalogState(),
     fetchAllRows(()=>sb.from("posinv_customers").select("name").order("name"),1000),
     fetchAllRows(()=>sb.from("posinv_vendors").select("name").order("name"),1000)
   ]);
-  const loadError=catalogError||inventoryError||customersError||vendorsError;
+  const loadError=catalogState.error||customersError||vendorsError;
   if(loadError){
     $("grid").innerHTML='<div class="empty">Could not load POS data.<br>'+escapeHtml(loadError.message)+'</div>';
     return;
   }
-  PRODUCTS=await hydrateProductImages(catalog.products||[]); STOCK={}; (inv||[]).forEach(r=>STOCK[r.sku]=Number(r.on_hand));
   CUSTOMERS=(customers||[]).map(customer=>customer.name);
   VENDORS=(vendors||[]).map(vendor=>vendor.name);
   fillParty(); buildCats(); updateOverview(); renderGrid();
 }
 
+async function reloadCatalogPage(){
+  if(catalogServerPaging!==true){catalogRenderLimit=CATALOG_RENDER_STEP;renderGrid();return;}
+  const requestId=++catalogRequestSequence;
+  $("grid").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';
+  const result=await requestCatalogPage();
+  if(requestId!==catalogRequestSequence)return;
+  if(result.error){$("grid").innerHTML='<div class="empty">Could not load products.<br>'+escapeHtml(result.error.message)+'</div>';return;}
+  await applyCatalogPage(result.data,false);
+  updateOverview();renderGrid();
+}
+async function loadNextCatalogPage(button){
+  if(catalogServerPaging!==true||!catalogHasMore||!catalogCursor)return;
+  const requestId=catalogRequestSequence;
+  button.disabled=true;button.textContent="Loading…";
+  const result=await requestCatalogPage(catalogCursor);
+  if(requestId!==catalogRequestSequence)return;
+  if(result.error){notify("Could not load more products: "+result.error.message,"err");renderGrid();return;}
+  await applyCatalogPage(result.data,true);updateOverview();renderGrid();
+}
+
 function updateOverview(){
-  const tracked=Object.values(STOCK).filter(Number.isFinite);
-  const low=tracked.filter(qty=>qty<=lowStock()).length;
-  const healthy=tracked.filter(qty=>qty>lowStock()).length;
-  const health=tracked.length?Math.round((healthy/tracked.length)*100):0;
+  const tracked=catalogSummary?Number(catalogSummary.tracked||0):Object.values(STOCK).filter(Number.isFinite).length;
+  const low=catalogSummary?Number(catalogSummary.low||0):Object.values(STOCK).filter(qty=>Number.isFinite(qty)&&qty<=lowStock()).length;
+  const healthy=catalogSummary?Number(catalogSummary.healthy||0):Object.values(STOCK).filter(qty=>Number.isFinite(qty)&&qty>lowStock()).length;
+  const health=tracked?Math.round((healthy/tracked)*100):0;
   $("overviewLabel").textContent=mode==="SALE"?"Catalog overview":"Inventory receiving";
-  $("overviewValue").textContent=`${PRODUCTS.length.toLocaleString()} products`;
+  $("overviewValue").textContent=`${(catalogTotal||PRODUCTS.length).toLocaleString()} products`;
   $("overviewMeta").textContent=low?`${low.toLocaleString()} low-stock items`:"Stock levels look healthy";
   $("stockHealth").textContent=`${health}%`;
   $("stockRing").setAttribute("aria-label",`${health}% of tracked products are above the low-stock threshold`);
@@ -784,30 +864,37 @@ $("party").addEventListener("change",resetCheckoutRequest);
 
 // ---------- categories / subcategories ----------
 function buildCats(){
-  const cats=["All",...Array.from(new Set(PRODUCTS.map(p=>p.category).filter(Boolean)))];
+  const source=catalogServerPaging===true?catalogFacets:PRODUCTS;
+  const cats=["All",...Array.from(new Set(source.map(p=>p.category).filter(Boolean)))];
   $("cats").innerHTML=cats.map(c=>`<button type="button" class="chip ${c===activeCat?'on':''}" data-c="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("");
-  $("cats").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeCat=b.dataset.c; activeSub="All"; catalogRenderLimit=CATALOG_RENDER_STEP; buildCats(); buildSubs(); renderGrid(); });
+  $("cats").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeCat=b.dataset.c; activeSub="All"; catalogRenderLimit=CATALOG_RENDER_STEP; buildCats(); buildSubs(); void reloadCatalogPage(); });
   buildSubs();
 }
 function buildSubs(){
   if(activeCat==="All"){ $("subs").innerHTML=""; return; }
-  const subs=["All",...Array.from(new Set(PRODUCTS.filter(p=>p.category===activeCat).map(p=>p.subcategory).filter(Boolean)))];
+  const source=catalogServerPaging===true?catalogFacets:PRODUCTS;
+  const subs=["All",...Array.from(new Set(source.filter(p=>p.category===activeCat).map(p=>p.subcategory).filter(Boolean)))];
   if(subs.length<=1){ $("subs").innerHTML=""; return; }
   $("subs").innerHTML=subs.map(s=>`<button type="button" class="chip ${s===activeSub?'on':''}" data-s="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("");
-  $("subs").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeSub=b.dataset.s; catalogRenderLimit=CATALOG_RENDER_STEP; buildSubs(); renderGrid(); });
+  $("subs").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeSub=b.dataset.s; catalogRenderLimit=CATALOG_RENDER_STEP; buildSubs(); void reloadCatalogPage(); });
 }
 
-$("search").addEventListener("input",()=>{catalogRenderLimit=CATALOG_RENDER_STEP;renderGrid();});
+$("search").addEventListener("input",()=>{
+  catalogRenderLimit=CATALOG_RENDER_STEP;
+  if(catalogServerPaging!==true){renderGrid();return;}
+  clearTimeout(catalogSearchTimer);
+  catalogSearchTimer=setTimeout(()=>void reloadCatalogPage(),250);
+});
 function renderGrid(){
   const q=$("search").value.trim().toLowerCase();
-  let list=PRODUCTS.filter(p=>{
+  let list=catalogServerPaging===true?PRODUCTS:PRODUCTS.filter(p=>{
     const okC=activeCat==="All"||p.category===activeCat;
     const okS=activeSub==="All"||p.subcategory===activeSub;
     const okQ=!q||p.name.toLowerCase().includes(q)||String(p.barcode||p.sku).toLowerCase().includes(q);
     return okC&&okS&&okQ;
   });
   if(!list.length){ $("grid").innerHTML='<div class="empty">No products match.</div>'; return; }
-  const visible=list.slice(0,catalogRenderLimit);
+  const visible=catalogServerPaging===true?list:list.slice(0,catalogRenderLimit);
   $("grid").innerHTML=visible.map(p=>{
     const st=STOCK[p.sku]; let cls="in",txt=(st==null?"":st+" in stock");
     if(st!=null&&st<=0){cls="out";txt="Out of stock";} else if(st!=null&&st<=lowStock()){cls="low";}
@@ -815,16 +902,16 @@ function renderGrid(){
       <div class="thumb"><img src="${escapeHtml(imgFor(p))}" data-fallback="${escapeHtml(tileFor(p.category))}" loading="lazy" alt=""></div>
       <div class="nm">${escapeHtml(p.name)}</div><div class="cat">${escapeHtml(p.subcategory||p.category||"")}</div>
       <div class="row"><span class="pr">${money(unitOf(p))}</span><span class="stk ${cls}">${txt}</span></div></button>`;
-  }).join("")+(visible.length<list.length?`<button type="button" class="load-more" data-load-more>Load ${Math.min(CATALOG_RENDER_STEP,list.length-visible.length).toLocaleString()} more · ${visible.length.toLocaleString()} of ${list.length.toLocaleString()}</button>`:"");
+  }).join("")+((catalogServerPaging===true?catalogHasMore:visible.length<list.length)?`<button type="button" class="load-more" data-load-more>Load ${catalogServerPaging===true?"more":Math.min(CATALOG_RENDER_STEP,list.length-visible.length).toLocaleString()} · ${visible.length.toLocaleString()} of ${(catalogServerPaging===true?catalogTotal:list.length).toLocaleString()}</button>`:"");
   $("grid").querySelectorAll("img[data-fallback]").forEach(image=>{
     image.addEventListener("error",()=>{
       if(image.src!==new URL(image.dataset.fallback,location.href).href)image.src=image.dataset.fallback;
     },{once:true});
   });
 }
-$("grid").onclick=(event)=>{
+$("grid").onclick=async(event)=>{
   const loadMore=event.target.closest("[data-load-more]");
-  if(loadMore){catalogRenderLimit+=CATALOG_RENDER_STEP;renderGrid();return;}
+  if(loadMore){if(catalogServerPaging===true)await loadNextCatalogPage(loadMore);else{catalogRenderLimit+=CATALOG_RENDER_STEP;renderGrid();}return;}
   const product=event.target.closest(".prod");
   if(product)addToCart(product.dataset.sku);
 };
@@ -1144,7 +1231,7 @@ function showView(v){
     else button.removeAttribute("aria-current");
   });
   if(v==="orders") loadOrders();
-  if(v==="stock") renderStock();
+  if(v==="stock") void loadLowStock(false);
   if(v==="ops") loadOperations();
 }
 $("navPos").onclick=()=>showView("pos");
@@ -1254,20 +1341,47 @@ async function setStatus(id,status,paymentMethod,paymentStatus){
 }
 
 // ---------- low stock ----------
-function renderStock(){
-  const rows=PRODUCTS.map(p=>({p,st:STOCK[p.sku]})).filter(r=>r.st!=null&&r.st<=Number(r.p.reorder_level??lowStock())).sort((a,b)=>a.st-b.st);
+async function loadLowStock(append=false){
+  if(catalogServerPaging!==true){renderStock();return;}
+  if(!append){LOW_STOCK_ROWS=[];lowStockCursor=null;lowStockHasMore=false;$("stockList").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';}
+  const {data,error}=await boundedQuery(sb.rpc("posinv_get_low_stock_page",{
+    p_after_sku:append?lowStockCursor?.sku||null:null,
+    p_limit:100
+  }));
+  if(error){
+    if(isMissingPagedCatalogRpc(error)){renderStock();return;}
+    $("stockList").innerHTML='<div class="empty">Could not load stock alerts.<br>'+escapeHtml(error.message)+'</div>';return;
+  }
+  if(!data||data.version!==1||!Array.isArray(data.products)){
+    $("stockList").innerHTML='<div class="empty">Could not verify stock alerts.</div>';return;
+  }
+  const existing=append?new Map(LOW_STOCK_ROWS.map(product=>[product.sku,product])):new Map();
+  data.products.forEach(product=>existing.set(product.sku,product));
+  LOW_STOCK_ROWS=[...existing.values()];lowStockCursor=data.next_cursor||null;lowStockHasMore=data.has_more===true;
+  renderStock(LOW_STOCK_ROWS);
+}
+function renderStock(serverRows=null){
+  const rows=serverRows
+    ?serverRows.map(p=>({p,st:Number(p.on_hand)}))
+    :PRODUCTS.map(p=>({p,st:STOCK[p.sku]})).filter(r=>r.st!=null&&r.st<=Number(r.p.reorder_level??lowStock())).sort((a,b)=>a.st-b.st);
   if(!rows.length){ $("stockList").innerHTML='<div class="empty">Nothing low. Stock looks healthy. 📦</div>'; return; }
   $("stockList").innerHTML=rows.map(r=>`<div class="listcard">
     <div class="top"><b>${escapeHtml(r.p.name)}</b><span class="badge ${r.st<=0?'b-Void':'b-Open'}">${r.st<=0?'OUT':r.st+' left'}</span></div>
     <div class="meta">${escapeHtml(r.p.category)} · SKU ${escapeHtml(r.p.sku)}</div>
     ${canPurchase()?`<div class="acts"><button type="button" class="act-refund" data-restock-sku="${escapeHtml(r.p.sku)}">Restock (Purchase)</button></div>`:""}
-  </div>`).join("");
+  </div>`).join("")+(serverRows&&lowStockHasMore?'<button type="button" class="load-more" data-low-stock-more>Load more stock alerts</button>':"");
   $("stockList").querySelectorAll("[data-restock-sku]").forEach(button=>{
     button.onclick=()=>restock(button.dataset.restockSku);
   });
+  const loadMore=$("stockList").querySelector("[data-low-stock-more]");
+  if(loadMore)loadMore.onclick=()=>void loadLowStock(true);
 }
 async function restock(sku){
   if(mode!=="PURCHASE"&&!await setMode("PURCHASE"))return;
+  if(!PRODUCTS.some(product=>String(product.sku)===String(sku))){
+    const product=LOW_STOCK_ROWS.find(item=>String(item.sku)===String(sku));
+    if(product){PRODUCTS.push(product);STOCK[product.sku]=Number(product.on_hand);}
+  }
   addToCart(sku);showView("pos");openCart();
 }
 
@@ -1331,7 +1445,16 @@ async function stopScan(){
 }
 async function onScan(code){
   code=String(code).trim();
-  const hit=PRODUCTS.find(p=>String(p.barcode||p.sku)===code); stopScan();
+  let hit=PRODUCTS.find(p=>String(p.barcode||p.sku)===code);
+  if(!hit&&catalogServerPaging===true){
+    const {data,error}=await boundedQuery(sb.rpc("posinv_get_catalog_page",{
+      p_query:code,p_category:null,p_subcategory:null,p_after_name:null,p_after_sku:null,p_limit:10
+    }));
+    if(error){stopScan();notify("Could not verify this barcode. Check the connection and retry.","err");return;}
+    hit=Array.isArray(data?.products)?data.products.find(product=>String(product.barcode||product.sku)===code):null;
+    if(hit){PRODUCTS.push(hit);STOCK[hit.sku]=Number(hit.on_hand);}
+  }
+  stopScan();
   if(hit){ addToCart(hit.sku); openCart(); return; }
   if(!canManage()){
     notify("This barcode is not in the catalog. Ask a Manager to add the product.");
@@ -1361,7 +1484,8 @@ function openAddProduct(pf){
   $("apExpiry").checked=["PHARMACY","AGROVET"].includes(STORE_SETTINGS.store_profile);
   $("apVendor").innerHTML='<option value="">Any vendor</option>'+VENDORS.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
   addImgUrl=pf.image_url||""; addImgFile=null; $("apFile").value="";
-  const cats=Array.from(new Set(PRODUCTS.map(p=>p.category).filter(Boolean))).sort();
+  const categorySource=catalogServerPaging===true?catalogFacets:PRODUCTS;
+  const cats=Array.from(new Set(categorySource.map(p=>p.category).filter(Boolean))).sort();
   $("apCat").innerHTML=cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")+'<option value="Scanned">Other</option>';
   renderAddPreview();
   openDialog("addModal","apSku");
@@ -1411,6 +1535,13 @@ async function saveProduct(){
     closeDialog("addModal","addBtn");
     await invalidateCatalogCache();
     await loadData();
+    if(catalogServerPaging===true&&!PRODUCTS.some(product=>String(product.sku)===String(createdSku))){
+      const {data}=await boundedQuery(sb.rpc("posinv_get_catalog_page",{
+        p_query:String(createdSku),p_category:null,p_subcategory:null,p_after_name:null,p_after_sku:null,p_limit:10
+      }));
+      const product=Array.isArray(data?.products)?data.products.find(item=>String(item.sku)===String(createdSku)):null;
+      if(product){PRODUCTS.push(product);STOCK[product.sku]=Number(product.on_hand);}
+    }
     addToCart(createdSku); openCart();
   }catch(err){ notify("Could not save product: "+(err.message||err)); }
   finally{ $("apSave").disabled=false; $("apSave").textContent="Save product"; }

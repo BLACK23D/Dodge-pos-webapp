@@ -75,6 +75,14 @@ requireCheck(
   "Catalog caching must retain database fallback and invalidation bypass",
 );
 requireCheck(
+  appScript.includes('rpc("posinv_get_catalog_page"') &&
+    appScript.includes('rpc("posinv_get_low_stock_page"') &&
+    appScript.includes("isMissingPagedCatalogRpc") &&
+    appScript.includes("catalogServerPaging=true") &&
+    appScript.includes("catalogSearchTimer=setTimeout"),
+  "Catalog and low-stock reads must retain server pagination, search debounce, and rolling fallback",
+);
+requireCheck(
   appScript.includes("CORE.canQueueOfflineOrder") &&
     appScript.includes("CORE.isRetryableNetworkError") &&
     appScript.includes("CORE.nextBoundedPage"),

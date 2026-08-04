@@ -57,10 +57,12 @@ HIT/MISS/STALE/BYPASS behavior in staging, and only then set
 `CATALOG_CACHE_DEPLOYMENT_VERIFIED=true`; set `REQUIRE_CATALOG_CACHE=true` when
 the release must refuse a cache-disabled configuration.
 
-The browser renders the catalog in bounded 80-product increments and limits
-image-signing concurrency so large catalogs do not create thousands of DOM
-nodes or unbounded simultaneous storage requests. Platform shop accounts use
-server-side 50-row paging.
+Migration 27 moves catalog search, filtering, inventory joins, and low-stock
+alerts to tenant-scoped keyset-paginated reads. The browser requests at most 80
+catalog products at a time and limits image-signing concurrency, so large shops
+do not download or render the entire catalog. A rolling-deployment fallback
+keeps the previous bounded direct reads working until migration 27 is present.
+Platform shop accounts use server-side 50-row paging.
 
 The cache contains only tenant-scoped product metadata for 30 seconds, with a
 five-minute stale recovery copy. Customer/vendor names, inventory,
