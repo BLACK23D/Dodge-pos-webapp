@@ -1,4 +1,6 @@
 ﻿const CFG = window.POS_CONFIG || {};
+const CORE=globalThis.POS_CORE;
+if(!CORE)throw new Error("POS runtime guards failed to load");
 const REQUEST_TIMEOUT_MS=15000;
 function timeoutSignal(ms=REQUEST_TIMEOUT_MS){
   if(typeof AbortSignal.timeout==="function")return AbortSignal.timeout(ms);
@@ -129,9 +131,13 @@ let PRODUCTS=[], STOCK={}, CUSTOMERS=[], VENDORS=[];
 let activeCat="All", activeSub="All", cart=new Map(), curView="pos", checkoutRequestId=null;
 let payMethod="CASH", mpesaIntent=null, activeShift=null, ownerReport=null, appLanguage="en";
 let adminShopRows=[], adminShopTotal=0, adminSummary=null, adminSearchTimer=null;
+let adminServerPaging=true;
 let adminFormMode="create", adminTargetShopId=null, selectedAdminPlan="MONTHLY";
 let adminCreateRequestId=null;
 let loadDataInFlight=null,bypassCatalogCacheOnce=false;
+let adminPage=0;
+let catalogRenderLimit=80;
+const ADMIN_PAGE_SIZE=50,CATALOG_RENDER_STEP=80;
 
 const I18N={
   en:{sale:"Sale",orders:"Orders",stock:"Stock",duka:"Duka",search:"Search products",
@@ -175,11 +181,14 @@ async function hydrateProductImages(products){
   const paths=[...new Set(products.map(product=>productImagePath(product.image_url)).filter(Boolean))];
   if(!paths.length)return products;
   const signedByPath=new Map();
-  for(let index=0;index<paths.length;index+=100){
-    const batch=paths.slice(index,index+100);
-    const {data,error}=await sb.storage.from("product-images").createSignedUrls(batch,3600);
-    if(error){reportClientError(error,"product-image-signing");continue;}
-    (data||[]).forEach(item=>{if(item.path&&item.signedUrl)signedByPath.set(item.path,item.signedUrl);});
+  for(let index=0;index<paths.length;index+=400){
+    const batches=[];
+    for(let offset=index;offset<Math.min(paths.length,index+400);offset+=100)batches.push(paths.slice(offset,offset+100));
+    const results=await Promise.all(batches.map(batch=>sb.storage.from("product-images").createSignedUrls(batch,3600)));
+    results.forEach(({data,error})=>{
+      if(error){reportClientError(error,"product-image-signing");return;}
+      (data||[]).forEach(item=>{if(item.path&&item.signedUrl)signedByPath.set(item.path,item.signedUrl);});
+    });
   }
   products.forEach(product=>{
     const path=productImagePath(product.image_url);
@@ -260,7 +269,7 @@ function configureReleaseLinks(){
   $("tTaxLbl").textContent=STORE_SETTINGS.tax_name;
   applyLanguage(localStorage.getItem("pos-language")||"en");
   const recoveryHint=location.hash.includes("type=recovery");
-  sb.auth.getSession().then(({data})=>{
+  sb.auth.getSession().then(async({data})=>{
     if(data.session&&(recoveryHint||isInviteCallback()||needsPasswordSetup(data.session.user))){
       session=data.session;
       recoveringPassword=true;
@@ -270,7 +279,13 @@ function configureReleaseLinks(){
     }
     if(data.session&&!recoveringPassword){
       session=data.session;
-      return startApp();
+      try{
+        await startApp();
+      }catch(error){
+        await sb.auth.signOut({scope:"local"}).catch(()=>{});
+        session=null;
+        authError(error?.message||"Unable to start the workspace. Sign in and try again.");
+      }
     }
   }).catch(()=>authError("Unable to connect. Check your internet connection and try again."));
 })();
@@ -383,7 +398,7 @@ async function startApp(){
   }
   sessionContext=context||{};
   if(sessionContext.is_platform_admin){
-    showAdminApp();
+    await showAdminApp();
     return;
   }
   if(!sessionContext.subscription_active){
@@ -446,19 +461,24 @@ async function loadAdminShops(){
   $("adminShops").innerHTML='<div class="admin-empty"><div class="spin"></div>Loading shop accounts…</div>';
   const query=$("adminSearch").value.trim();
   let {data,error}=await boundedQuery(sb.rpc("posinv_admin_list_shops",{
-    p_query:query,p_limit:100,p_offset:0
+    p_query:query,p_limit:ADMIN_PAGE_SIZE,p_offset:adminPage*ADMIN_PAGE_SIZE
   }));
   // Rolling-deployment compatibility while migration 23 reaches production.
   if(error&&/function|schema cache|p_query|could not find/i.test(error.message||"")){
+    adminServerPaging=false;
+    adminPage=0;
     ({data,error}=await boundedQuery(sb.rpc("posinv_admin_list_shops")));
+  }else{
+    adminServerPaging=true;
   }
   if(error){
     $("adminShops").innerHTML=`<div class="admin-empty">Could not load shops.<br>${escapeHtml(error.message)}</div>`;
     return;
   }
   const paged=data&&!Array.isArray(data)&&Array.isArray(data.rows);
-  adminShopRows=paged?data.rows:(Array.isArray(data)?data:[]);
-  adminShopTotal=paged?Number(data.total||0):adminShopRows.length;
+  const legacyRows=Array.isArray(data)?data:[];
+  adminShopRows=paged?data.rows:legacyRows.slice(0,100);
+  adminShopTotal=paged?Number(data.total||0):legacyRows.length;
   adminSummary=paged?data.summary:null;
   renderAdminShops();
 }
@@ -466,9 +486,7 @@ async function loadAdminShops(){
 function renderAdminShops(){
   const query=$("adminSearch").value.trim().toLowerCase();
   const rows=adminShopRows.filter(shop=>
-    !query||
-    String(shop.name||"").toLowerCase().includes(query)||
-    String(shop.owner_email||"").toLowerCase().includes(query)
+    !query||String(shop.name||"").toLowerCase().includes(query)||String(shop.owner_email||"").toLowerCase().includes(query)
   );
   const active=adminSummary?Number(adminSummary.active||0):adminShopRows.filter(shop=>effectiveShopStatus(shop)==="ACTIVE").length;
   const suspended=adminSummary?Number(adminSummary.suspended||0):adminShopRows.filter(shop=>["SUSPENDED","CLOSED"].includes(effectiveShopStatus(shop))).length;
@@ -509,7 +527,11 @@ function renderAdminShops(){
         </div>
       </div>`;
     }).join("")}
-    ${adminShopTotal>rows.length?`<div class="admin-empty">Showing ${rows.length.toLocaleString()} of ${adminShopTotal.toLocaleString()} shops. Search by shop or owner email to narrow the list.</div>`:""}`;
+    ${adminServerPaging&&adminShopTotal>ADMIN_PAGE_SIZE?`<nav class="admin-pager" aria-label="Shop account pages">
+      <button type="button" data-admin-page="previous" ${adminPage===0?"disabled":""}>Previous</button>
+      <span>Page ${(adminPage+1).toLocaleString()} of ${Math.max(1,Math.ceil(adminShopTotal/ADMIN_PAGE_SIZE)).toLocaleString()}</span>
+      <button type="button" data-admin-page="next" ${(adminPage+1)*ADMIN_PAGE_SIZE>=adminShopTotal?"disabled":""}>Next</button>
+    </nav>`:!adminServerPaging&&adminShopTotal>adminShopRows.length?'<div class="admin-empty">Backend pagination migration required to browse all shop accounts safely.</div>':""}`;
 }
 
 function selectAdminPlan(plan){
@@ -563,6 +585,7 @@ $("newShopBtn").onclick=()=>openShopModal();
 $("cancelShopBtn").onclick=closeShopModal;
 $("adminSearch").oninput=()=>{
   clearTimeout(adminSearchTimer);
+  adminPage=0;
   adminSearchTimer=setTimeout(loadAdminShops,300);
 };
 $("planPicker").onclick=(event)=>{
@@ -582,6 +605,7 @@ $("shopForm").onsubmit=async(event)=>{
         plan:selectedAdminPlan
       });
     }else{
+      const invitedEmail=$("adminOwnerEmail").value.trim();
       await invokeAdminAction({
         action:"create",
         requestId:adminCreateRequestId||(adminCreateRequestId=newRequestId()),
@@ -591,6 +615,7 @@ $("shopForm").onsubmit=async(event)=>{
         ownerPhone:$("adminOwnerPhone").value.trim()||null,
         plan:selectedAdminPlan
       });
+      notify(`Shop created. Invitation sent to ${invitedEmail}. The owner can also use Forgot password.`,"ok");
     }
     closeShopModal();
     await loadAdminShops();
@@ -601,6 +626,12 @@ $("shopForm").onsubmit=async(event)=>{
   }
 };
 $("adminShops").onclick=async(event)=>{
+  const pageButton=event.target.closest("[data-admin-page]");
+  if(pageButton){
+    const nextPage=CORE.nextBoundedPage(adminPage,pageButton.dataset.adminPage,adminShopTotal,ADMIN_PAGE_SIZE);
+    if(nextPage!==adminPage){adminPage=nextPage;await loadAdminShops();}
+    return;
+  }
   const button=event.target.closest("[data-admin-action]");
   if(!button)return;
   const action=button.dataset.adminAction,shopId=button.dataset.shopId;
@@ -620,15 +651,14 @@ $("adminShops").onclick=async(event)=>{
 };
 async function loadKenyaSettings(){
   const {data,error}=await boundedQuery(sb.rpc("posinv_get_kenya_settings"));
-  if(!error&&data){
-    STORE_SETTINGS={...STORE_SETTINGS,...data};
-    $("brandName").textContent=STORE_SETTINGS.store_name;
-    $("storeName").textContent=STORE_SETTINGS.store_name;
-    $("tTaxLbl").textContent=STORE_SETTINGS.tax_mode==="NON_VAT"
-      ?STORE_SETTINGS.tax_name
-      :`${STORE_SETTINGS.tax_name} (${(taxRate()*100).toFixed(0)}%)`;
-    applyLanguage(localStorage.getItem("pos-language")||STORE_SETTINGS.default_language||"en");
-  }
+  if(error||!data)throw new Error("Store settings could not be verified. Retry before taking payments.");
+  STORE_SETTINGS={...STORE_SETTINGS,...data};
+  $("brandName").textContent=STORE_SETTINGS.store_name;
+  $("storeName").textContent=STORE_SETTINGS.store_name;
+  $("tTaxLbl").textContent=STORE_SETTINGS.tax_mode==="NON_VAT"
+    ?STORE_SETTINGS.tax_name
+    :`${STORE_SETTINGS.tax_name} (${(taxRate()*100).toFixed(0)}%)`;
+  applyLanguage(localStorage.getItem("pos-language")||STORE_SETTINGS.default_language||"en");
 }
 async function fetchAllRows(buildQuery,maxRows=5000){
   const pageSize=1000,rows=[];
@@ -736,7 +766,7 @@ async function setMode(m){
     return false;
   }
   if(m!==mode&&cart.size&&!await askConfirm("Switch modes and clear the current cart?","Clear current cart"))return false;
-  mode=m; cart.clear(); resetCheckoutRequest(); renderCartBar();
+  mode=m; cart.clear(); catalogRenderLimit=CATALOG_RENDER_STEP; resetCheckoutRequest(); renderCartBar();
   $("mSale").classList.toggle("on",m==="SALE"); $("mBuy").classList.toggle("on",m==="PURCHASE");
   document.body.classList.toggle("purchase",m==="PURCHASE");
   fillParty(); updateOverview(); renderGrid();
@@ -756,7 +786,7 @@ $("party").addEventListener("change",resetCheckoutRequest);
 function buildCats(){
   const cats=["All",...Array.from(new Set(PRODUCTS.map(p=>p.category).filter(Boolean)))];
   $("cats").innerHTML=cats.map(c=>`<button type="button" class="chip ${c===activeCat?'on':''}" data-c="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("");
-  $("cats").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeCat=b.dataset.c; activeSub="All"; buildCats(); buildSubs(); renderGrid(); });
+  $("cats").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeCat=b.dataset.c; activeSub="All"; catalogRenderLimit=CATALOG_RENDER_STEP; buildCats(); buildSubs(); renderGrid(); });
   buildSubs();
 }
 function buildSubs(){
@@ -764,10 +794,10 @@ function buildSubs(){
   const subs=["All",...Array.from(new Set(PRODUCTS.filter(p=>p.category===activeCat).map(p=>p.subcategory).filter(Boolean)))];
   if(subs.length<=1){ $("subs").innerHTML=""; return; }
   $("subs").innerHTML=subs.map(s=>`<button type="button" class="chip ${s===activeSub?'on':''}" data-s="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("");
-  $("subs").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeSub=b.dataset.s; buildSubs(); renderGrid(); });
+  $("subs").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ activeSub=b.dataset.s; catalogRenderLimit=CATALOG_RENDER_STEP; buildSubs(); renderGrid(); });
 }
 
-$("search").addEventListener("input",renderGrid);
+$("search").addEventListener("input",()=>{catalogRenderLimit=CATALOG_RENDER_STEP;renderGrid();});
 function renderGrid(){
   const q=$("search").value.trim().toLowerCase();
   let list=PRODUCTS.filter(p=>{
@@ -777,21 +807,27 @@ function renderGrid(){
     return okC&&okS&&okQ;
   });
   if(!list.length){ $("grid").innerHTML='<div class="empty">No products match.</div>'; return; }
-  $("grid").innerHTML=list.slice(0,300).map(p=>{
+  const visible=list.slice(0,catalogRenderLimit);
+  $("grid").innerHTML=visible.map(p=>{
     const st=STOCK[p.sku]; let cls="in",txt=(st==null?"":st+" in stock");
     if(st!=null&&st<=0){cls="out";txt="Out of stock";} else if(st!=null&&st<=lowStock()){cls="low";}
     return `<button type="button" class="prod" data-sku="${escapeHtml(p.sku)}" aria-label="Add ${escapeHtml(p.name)} to cart">
       <div class="thumb"><img src="${escapeHtml(imgFor(p))}" data-fallback="${escapeHtml(tileFor(p.category))}" loading="lazy" alt=""></div>
       <div class="nm">${escapeHtml(p.name)}</div><div class="cat">${escapeHtml(p.subcategory||p.category||"")}</div>
       <div class="row"><span class="pr">${money(unitOf(p))}</span><span class="stk ${cls}">${txt}</span></div></button>`;
-  }).join("");
+  }).join("")+(visible.length<list.length?`<button type="button" class="load-more" data-load-more>Load ${Math.min(CATALOG_RENDER_STEP,list.length-visible.length).toLocaleString()} more · ${visible.length.toLocaleString()} of ${list.length.toLocaleString()}</button>`:"");
   $("grid").querySelectorAll("img[data-fallback]").forEach(image=>{
     image.addEventListener("error",()=>{
       if(image.src!==new URL(image.dataset.fallback,location.href).href)image.src=image.dataset.fallback;
     },{once:true});
   });
-  $("grid").querySelectorAll(".prod").forEach(b=>b.onclick=()=>addToCart(b.dataset.sku));
 }
+$("grid").onclick=(event)=>{
+  const loadMore=event.target.closest("[data-load-more]");
+  if(loadMore){catalogRenderLimit+=CATALOG_RENDER_STEP;renderGrid();return;}
+  const product=event.target.closest(".prod");
+  if(product)addToCart(product.dataset.sku);
+};
 
 // ---------- cart ----------
 function addToCart(sku){
@@ -1027,6 +1063,10 @@ async function finalize(payment){
       p_mpesa_phone:payment.phone||null
     };
     if(!navigator.onLine){
+      if(!CORE.canQueueOfflineOrder(mode,payment.method)){
+        notify("Only cash sales can be queued while offline.","err");
+        return;
+      }
       await queueOfflineOrder({userId:session.user.id,payload,items,totals:{sub,tax,grand},party,mode,createdAt:new Date().toISOString()});
       applyQueuedInventory(items,mode);
       notify("Sale saved offline. It will sync automatically when the connection returns.");
@@ -1048,7 +1088,7 @@ async function finalize(payment){
     applyQueuedInventory(items,mode);
     cart.clear(); resetCheckoutRequest(); renderCartBar(); updateOverview(); renderGrid();
   }catch(err){
-    const networkFailure=!navigator.onLine||/fetch|network|connection/i.test(err.message||"");
+    const networkFailure=CORE.isRetryableNetworkError(navigator.onLine,err.message);
     if(networkFailure&&mode==="SALE"&&payment.method==="CASH"){
       const items=[];cart.forEach(e=>items.push({sku:String(e.p.sku),qty:e.qty,disc_pct:e.disc||0,product_name:e.p.name,line_total:lineTotal(e)}));
       const payload={
@@ -1439,6 +1479,7 @@ async function syncOfflineOrders(){
       if(error){
         if(/stock|inactive|unknown product/i.test(error.message||"")){
           notify(`Queued sale needs attention: ${error.message}`);
+          await loadData().catch(()=>{});
           break;
         }
         throw error;

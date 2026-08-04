@@ -23,8 +23,11 @@ jobs:
           node-version: 22
       - name: Repository and browser contract
         run: node verify.mjs
+      - name: Runtime guard tests
+        run: node core.test.mjs
       - name: JavaScript syntax
         run: |
           node --check verify.mjs
           node --check release-check.mjs
+          node --check core.js
           node --check app.js

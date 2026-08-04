@@ -16,6 +16,17 @@ for (const key of ["SUPPORT_URL", "PRIVACY_URL", "TERMS_URL"]) {
   if (value && !/^https:\/\//i.test(value)) failures.push(`${key} must use HTTPS`);
 }
 if (config.ALLOW_SIGNUP !== false) failures.push("Public signup must remain disabled");
+if (process.env.REQUIRE_CATALOG_CACHE === "true" && config.ENABLE_CATALOG_CACHE !== true) {
+  failures.push("ENABLE_CATALOG_CACHE must be true for this release");
+}
+if (
+  config.ENABLE_CATALOG_CACHE === true &&
+  process.env.CATALOG_CACHE_DEPLOYMENT_VERIFIED !== "true"
+) {
+  failures.push(
+    "CATALOG_CACHE_DEPLOYMENT_VERIFIED=true is required after staging HIT/MISS/STALE/BYPASS checks",
+  );
+}
 
 if (failures.length) {
   console.error(`Production release blocked:\n${failures.map((item) => `- ${item}`).join("\n")}`);

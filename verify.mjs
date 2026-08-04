@@ -57,8 +57,8 @@ for (const gate of ["ENABLE_MPESA", "ENABLE_ETIMS", "ENABLE_AUTOMATIC_WHATSAPP"]
 }
 requireCheck(!/service[_-]?role/i.test(config), "Client config must not contain a service-role key");
 requireCheck(
-  /ENABLE_CATALOG_CACHE:\s*false/.test(config),
-  "Catalog cache must remain disabled until the Edge Function and Redis secrets are deployed",
+  /ENABLE_CATALOG_CACHE:\s*(?:true|false)/.test(config),
+  "Catalog cache feature flag must be an explicit boolean",
 );
 for (const key of ["RELEASE_VERSION", "SUPPORT_URL", "PRIVACY_URL", "TERMS_URL"]) {
   requireCheck(new RegExp(`${key}:`).test(config), `Client config is missing ${key}`);
@@ -73,6 +73,17 @@ requireCheck(
     appScript.includes("loadCatalogDirect()") &&
     appScript.includes("bypassCatalogCacheOnce=true"),
   "Catalog caching must retain database fallback and invalidation bypass",
+);
+requireCheck(
+  appScript.includes("CORE.canQueueOfflineOrder") &&
+    appScript.includes("CORE.isRetryableNetworkError") &&
+    appScript.includes("CORE.nextBoundedPage"),
+  "Runtime safety guards must protect offline queuing, retries, and admin pagination",
+);
+requireCheck(
+  appScript.includes("catalogRenderLimit=80") &&
+    appScript.includes('data-load-more'),
+  "Catalog rendering must remain bounded for mobile devices",
 );
 requireCheck(
   vercel.includes("Strict-Transport-Security") &&

@@ -52,8 +52,15 @@ and event handlers.
 The optional Redis cache is server-side only. Deploy backend migration 26 and
 the `catalog-read` Supabase Edge Function, set its
 `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` secrets, verify cache
-HIT/MISS/STALE behavior in staging, and only then set
-`ENABLE_CATALOG_CACHE: true` in `config.js`.
+HIT/MISS/STALE/BYPASS behavior in staging, and only then set
+`ENABLE_CATALOG_CACHE: true` in `config.js`. Run the production gate with
+`CATALOG_CACHE_DEPLOYMENT_VERIFIED=true`; set `REQUIRE_CATALOG_CACHE=true` when
+the release must refuse a cache-disabled configuration.
+
+The browser renders the catalog in bounded 80-product increments and limits
+image-signing concurrency so large catalogs do not create thousands of DOM
+nodes or unbounded simultaneous storage requests. Platform shop accounts use
+server-side 50-row paging.
 
 The cache contains only tenant-scoped product metadata for 30 seconds, with a
 five-minute stale recovery copy. Customer/vendor names, inventory,
