@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import type { LucideIcon } from "lucide-react"
 import {
   BarChart3Icon,
@@ -63,9 +64,14 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg">
               <a href="#overview">
-                <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                  <StoreIcon />
-                </span>
+                <Image
+                  src="/dodge-pos-icon.png"
+                  width={36}
+                  height={36}
+                  alt="Dodge POS"
+                  className="size-9 rounded-xl"
+                  priority
+                />
                 <span className="grid flex-1 text-left leading-tight">
                   <span className="truncate font-semibold">Dodge POS</span>
                   <span className="truncate text-xs text-muted-foreground">

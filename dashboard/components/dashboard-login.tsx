@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import { ArrowRightIcon, LockKeyholeIcon } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -48,11 +49,16 @@ export function DashboardLogin({
             payments, subscriptions and shop operations.
           </p>
         </section>
-        <Card className="border-border/70 shadow-2xl shadow-primary/10">
+        <Card className="shadow-2xl shadow-black/50">
           <CardHeader>
-            <div className="mb-3 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-              <LockKeyholeIcon />
-            </div>
+            <Image
+              src="/dodge-pos-icon.png"
+              width={52}
+              height={52}
+              alt="Dodge POS"
+              className="mb-3 size-13 rounded-2xl"
+              priority
+            />
             <CardTitle className="text-2xl">Sign in to Dodge POS</CardTitle>
             <CardDescription>
               Use the same credentials as your POS account. Your role decides
