@@ -195,19 +195,21 @@ export async function loadPosBootstrap(
   }
 }
 
+export type CreateOrderInput = {
+  requestId: string
+  mode: OrderMode
+  party: string
+  lines: CartLine[]
+  paymentMethod: PaymentMethod
+  cash: number
+  mpesa: number
+  mpesaReceipt?: string
+  mpesaPhone?: string
+}
+
 export async function createPosOrder(
   client: SupabaseClient,
-  input: {
-    requestId: string
-    mode: OrderMode
-    party: string
-    lines: CartLine[]
-    paymentMethod: PaymentMethod
-    cash: number
-    mpesa: number
-    mpesaReceipt?: string
-    mpesaPhone?: string
-  }
+  input: CreateOrderInput
 ) {
   const { data, error } = await client
     .rpc("posinv_create_order_ke", {

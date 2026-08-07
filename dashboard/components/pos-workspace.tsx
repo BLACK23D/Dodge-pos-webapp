@@ -22,6 +22,7 @@ import {
   type PosProduct,
   validateTender,
 } from "@/lib/pos-domain"
+import { queueOfflineOrder, syncOfflineOrders } from "@/lib/pos-offline"
 import {
   addProduct,
   createPosOrder,
@@ -171,6 +172,7 @@ export function PosWorkspace({
       <SalesWorkspace
         bootstrap={bootstrap}
         client={client}
+        userId={userId}
         error={error}
         query={query}
         category={category}
@@ -215,6 +217,7 @@ export function PosWorkspace({
 function SalesWorkspace({
   bootstrap,
   client,
+  userId,
   error,
   query,
   category,
@@ -224,6 +227,7 @@ function SalesWorkspace({
 }: {
   bootstrap: PosBootstrap
   client: SupabaseClient
+  userId: string
   error: string | null
   query: string
   category: string
@@ -247,7 +251,29 @@ function SalesWorkspace({
     string,
     unknown
   > | null>(null)
+  const [online, setOnline] = React.useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine
+  )
   const requestId = React.useRef(crypto.randomUUID())
+
+  React.useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener("online", update)
+    window.addEventListener("offline", update)
+    return () => {
+      window.removeEventListener("online", update)
+      window.removeEventListener("offline", update)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (!online) return
+    void syncOfflineOrders(client, userId)
+      .then((count) => {
+        if (count > 0) void refresh(query, category)
+      })
+      .catch((reason) => setCheckoutError(errorMessage(reason)))
+  }, [category, client, online, query, refresh, userId])
   const lines = React.useMemo(() => Object.values(cart), [cart])
   const totals = calculateCart(
     lines,
@@ -304,13 +330,13 @@ function SalesWorkspace({
       mpesa: method === "CASH" ? 0 : mpesa,
       grandTotal: totals.grandTotal,
       receipt,
-      online: navigator.onLine,
+      online,
     })
     if (tenderError) return setCheckoutError(tenderError)
     setPending(true)
     setCheckoutError(null)
     try {
-      const order = await createPosOrder(client, {
+      const input = {
         requestId: requestId.current,
         mode,
         party: party || (mode === "SALE" ? "Walk-in" : "Supplier"),
@@ -320,7 +346,20 @@ function SalesWorkspace({
         mpesa: method === "CASH" ? 0 : mpesa,
         mpesaReceipt: receipt,
         mpesaPhone: phone,
-      })
+      }
+      if (!online) {
+        await queueOfflineOrder({
+          ...input,
+          userId,
+          createdAt: new Date().toISOString(),
+        })
+        setCompletedOrder({ id: "Offline", total_paid: totals.grandTotal })
+        setTenderOpen(false)
+        setCart({})
+        requestId.current = crypto.randomUUID()
+        return
+      }
+      const order = await createPosOrder(client, input)
       setCompletedOrder(order)
       setTenderOpen(false)
       setCart({})
@@ -694,14 +733,12 @@ function SalesWorkspace({
                 <AlertDescription>{checkoutError}</AlertDescription>
               </Alert>
             ) : null}
-            {!navigator.onLine ? (
+            {!online ? (
               <Alert>
-                <AlertTitle>
-                  Offline checkout unavailable in this migration stage
-                </AlertTitle>
+                <AlertTitle>Offline cash queue</AlertTitle>
                 <AlertDescription>
-                  Reconnect before completing the order. Existing offline orders
-                  remain available in the legacy rollback client.
+                  Cash sales are stored on this device and sync in order when
+                  the connection returns.
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -709,7 +746,9 @@ function SalesWorkspace({
           <SheetFooter>
             <Button
               size="lg"
-              disabled={pending || !navigator.onLine}
+              disabled={
+                pending || (!online && (mode !== "SALE" || method !== "CASH"))
+              }
               onClick={() => void checkout()}
             >
               {pending
