@@ -16,13 +16,10 @@ import {
   loadDashboardData,
 } from "@/lib/supabase-dashboard"
 import { AppSidebar } from "@/components/app-sidebar"
-import type { DashboardView } from "@/components/app-sidebar"
-import { AdminWorkspace } from "@/components/admin-workspace"
 import { DashboardLogin } from "@/components/dashboard-login"
 import { PosActivity } from "@/components/pos-activity"
 import { PosCharts } from "@/components/pos-charts"
 import { PosSummary } from "@/components/pos-summary"
-import { PosWorkspace, type PosView } from "@/components/pos-workspace"
 import { SiteHeader } from "@/components/site-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -148,22 +145,13 @@ function DashboardShell({
   refreshing,
   onRefresh,
   onSignOut,
-  client,
-  session,
 }: {
   data: DashboardData
   preview: boolean
   refreshing: boolean
   onRefresh: () => void
   onSignOut: () => void
-  client: ReturnType<typeof createDashboardClient>
-  session: Session | null
 }) {
-  const [activeView, setActiveView] = React.useState<DashboardView>("overview")
-  const viewTitle =
-    activeView === "overview"
-      ? data.shopName
-      : activeView.replace(/^./, (character) => character.toUpperCase())
   return (
     <SidebarProvider
       style={
@@ -173,88 +161,56 @@ function DashboardShell({
         } as React.CSSProperties
       }
     >
-      <AppSidebar
-        variant="inset"
-        data={data}
-        activeView={activeView}
-        onNavigate={setActiveView}
-        onSignOut={onSignOut}
-      />
+      <AppSidebar variant="inset" data={data} onSignOut={onSignOut} />
       <SidebarInset>
         <SiteHeader
-          title={viewTitle}
+          title={data.shopName}
           preview={preview}
           refreshing={refreshing}
           onRefresh={onRefresh}
         />
-        {activeView === "overview" ? (
-          <main className="flex flex-1 flex-col">
-            <div className="@container/main flex flex-1 flex-col gap-2">
-              <section className="flex flex-col gap-5 py-4 md:gap-6 md:py-6">
-                <div className="px-4 lg:px-6">
-                  <p className="text-xs font-semibold tracking-[0.16em] text-primary uppercase">
-                    {data.role}
-                  </p>
-                  <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-                    <div>
-                      <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">
-                        {data.title}
-                      </h2>
-                      <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                        {data.subtitle}
-                      </p>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Updated{" "}
-                      {new Date().toLocaleTimeString("en-KE", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+        <main className="flex flex-1 flex-col">
+          <div className="@container/main flex flex-1 flex-col gap-2">
+            <section className="flex flex-col gap-5 py-4 md:gap-6 md:py-6">
+              <div className="px-4 lg:px-6">
+                <p className="text-xs font-semibold tracking-[0.16em] text-primary uppercase">
+                  {data.role}
+                </p>
+                <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                  <div>
+                    <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">
+                      {data.title}
+                    </h2>
+                    <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
+                      {data.subtitle}
                     </p>
                   </div>
+                  <p className="text-sm text-muted-foreground">
+                    Updated{" "}
+                    {new Date().toLocaleTimeString("en-KE", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
                 </div>
-                <PosSummary data={data} />
-                <PosCharts data={data} />
-                <PosActivity data={data} />
-                <div id="security" className="px-4 lg:px-6">
-                  <Alert>
-                    <LoaderCircleIcon />
-                    <AlertTitle>Live data boundary</AlertTitle>
-                    <AlertDescription>
-                      {preview
-                        ? "This local preview uses clearly labelled sample data."
-                        : "Every dashboard request uses the current authenticated Supabase session; database RLS remains authoritative."}
-                    </AlertDescription>
-                  </Alert>
-                </div>
-              </section>
-            </div>
-          </main>
-        ) : data.mode === "admin" && client ? (
-          <main className="flex flex-1 flex-col">
-            <AdminWorkspace client={client} />
-          </main>
-        ) : client && session ? (
-          <main className="flex flex-1 flex-col">
-            <PosWorkspace
-              client={client}
-              userId={session.user.id}
-              role={data.role}
-              view={activeView as PosView}
-            />
-          </main>
-        ) : (
-          <main className="p-4 lg:p-6">
-            <Alert>
-              <Settings2Icon />
-              <AlertTitle>Connect Supabase to open this workspace</AlertTitle>
-              <AlertDescription>
-                The local dashboard preview protects operational actions from
-                running without an authenticated shop session.
-              </AlertDescription>
-            </Alert>
-          </main>
-        )}
+              </div>
+              <PosSummary data={data} />
+              <PosCharts data={data} />
+              <PosActivity data={data} />
+              <div id="security" className="px-4 lg:px-6">
+                <Alert>
+                  <LoaderCircleIcon />
+                  <AlertTitle>Live data boundary</AlertTitle>
+                  <AlertDescription>
+                    {preview
+                      ? "This local preview uses clearly labelled sample data."
+                      : "Every dashboard request uses the current authenticated Supabase session; database RLS remains authoritative."}
+                  </AlertDescription>
+                </Alert>
+              </div>
+            </section>
+          </div>
+        </main>
       </SidebarInset>
     </SidebarProvider>
   )
@@ -375,8 +331,6 @@ export function PosDashboard() {
         preview ? setData(createPreviewDashboard()) : void refresh()
       }
       onSignOut={() => void signOut()}
-      client={client}
-      session={session}
     />
   )
 }

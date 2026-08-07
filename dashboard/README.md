@@ -12,19 +12,6 @@ Role-aware Next.js dashboard for platform administrators and active shop account
 - Supabase RLS remains authoritative. No service-role key belongs in this app.
 - Local development shows labelled preview data when public Supabase variables are absent. Production fails closed with a configuration message.
 
-## Modern POS workspaces
-
-The shadcn application contains the operational web POS as well as analytics:
-
-- stock-aware sale and purchase carts with discounts and Kenya tax modes;
-- cash, M-PESA receipt, and split tender validation;
-- idempotent checkout and an IndexedDB cash-sale queue for temporary outages;
-- inventory visibility and manager-controlled product creation;
-- paginated orders with protected refund and void workflows;
-- owner operations, shop settings, and platform shop/subscription administration.
-
-Daraja STK Push and eTIMS submission remain credential-gated external integrations. Configure and accept them separately before enabling provider-side actions.
-
 ## Vercel
 
 Create a separate Vercel project or change the existing web dashboard project to use `dashboard` as its root directory. Add:

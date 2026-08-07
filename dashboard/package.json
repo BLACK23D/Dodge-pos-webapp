@@ -10,7 +10,6 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "test": "node --test lib/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
