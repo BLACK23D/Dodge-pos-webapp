@@ -1,5 +1,11 @@
 # Dodge POS web app
 
+## Modern web dashboard
+
+The production-oriented shadcn/Next.js dashboard is in [`dashboard/`](dashboard/README.md). It provides separate platform-admin and shop-owner views, accessible sales/payment graphs, subscription state, action alerts, and recent activity while reusing the existing Supabase Auth and tenant RLS boundaries.
+
+Keep the legacy static POS deployed until the dashboard Vercel preview has been tested with real admin and shop accounts. Configure the Vercel project root as `dashboard` only when that acceptance check is complete.
+
 Installable mobile-first point-of-sale PWA for Vercel. It connects directly to
 the separately deployed Supabase backend for authentication, inventory,
 checkout, storage, and Edge Functions.
