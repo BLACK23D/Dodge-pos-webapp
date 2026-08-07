@@ -45,10 +45,14 @@ export function lineAmounts(
   taxRate: number
 ) {
   const gross = roundMoney(unitPrice(line, mode) * line.quantity)
-  const discount = roundMoney(gross * Math.min(1, Math.max(0, line.discountRate)))
+  const discount = roundMoney(
+    gross * Math.min(1, Math.max(0, line.discountRate))
+  )
   const base = roundMoney(gross - discount)
   const taxable =
-    mode === "SALE" && line.product.taxCategory === "GENERAL" && taxMode !== "NON_VAT"
+    mode === "SALE" &&
+    line.product.taxCategory === "GENERAL" &&
+    taxMode !== "NON_VAT"
   const tax = !taxable
     ? 0
     : taxMode === "VAT_INCLUSIVE"
@@ -107,10 +111,8 @@ export function validateTender({
   return null
 }
 
-export const canQueueOfflineOrder = (
-  mode: OrderMode,
-  method: PaymentMethod
-) => mode === "SALE" && method === "CASH"
+export const canQueueOfflineOrder = (mode: OrderMode, method: PaymentMethod) =>
+  mode === "SALE" && method === "CASH"
 
 export function nextQuantity(
   current: number,
