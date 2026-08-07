@@ -7,6 +7,7 @@ import type {
   PosProduct,
   TaxMode,
 } from "@/lib/pos-domain"
+import type { ShopRow } from "@/lib/dashboard-types"
 
 export type KenyaSettings = {
   storeName: string
@@ -48,6 +49,63 @@ export type OwnerOperations = {
   supplierOrders: Record<string, unknown>[]
   expiringBatches: Record<string, unknown>[]
   pendingMpesa: Record<string, unknown>[]
+}
+
+export async function loadAdminShopPage(
+  client: SupabaseClient,
+  query: string,
+  page: number,
+  pageSize = 50
+) {
+  const { data, error } = await client.rpc("posinv_admin_list_shops", {
+    p_query: query.trim(),
+    p_limit: pageSize,
+    p_offset: page * pageSize,
+  })
+  if (error) throw error
+  const response = asRecord(data)
+  const source = Array.isArray(data)
+    ? data
+    : Array.isArray(response.rows)
+      ? response.rows
+      : []
+  const rows: ShopRow[] = source.map((value) => {
+    const row = asRecord(value)
+    const status = stringValue(row.status, "PENDING")
+    const expired =
+      row.ends_at && new Date(String(row.ends_at)).getTime() <= Date.now()
+    return {
+      id: stringValue(row.id),
+      name: stringValue(row.name, "Unnamed shop"),
+      owner: stringValue(row.owner_email, "No owner email"),
+      plan: stringValue(row.plan, "No plan"),
+      status: expired && status === "ACTIVE" ? "EXPIRED" : status,
+      products: numberValue(row.products),
+      endsAt: row.ends_at ? String(row.ends_at) : null,
+    }
+  })
+  return { rows, total: numberValue(response.total, rows.length) }
+}
+
+export async function provisionShop(
+  client: SupabaseClient,
+  body: Record<string, unknown>
+) {
+  const { data, error } = await client.functions.invoke(
+    "admin-provision-shop",
+    { body }
+  )
+  if (error) {
+    let message = error.message || "Shop request failed."
+    try {
+      const payload = await error.context.json()
+      if (payload?.error) message = String(payload.error)
+    } catch {
+      // The edge client may not expose a JSON response for network failures.
+    }
+    throw new Error(message)
+  }
+  return data
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>

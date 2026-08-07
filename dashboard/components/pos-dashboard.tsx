@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase-dashboard"
 import { AppSidebar } from "@/components/app-sidebar"
 import type { DashboardView } from "@/components/app-sidebar"
+import { AdminWorkspace } from "@/components/admin-workspace"
 import { DashboardLogin } from "@/components/dashboard-login"
 import { PosActivity } from "@/components/pos-activity"
 import { PosCharts } from "@/components/pos-charts"
@@ -186,7 +187,7 @@ function DashboardShell({
           refreshing={refreshing}
           onRefresh={onRefresh}
         />
-        {activeView === "overview" || data.mode === "admin" ? (
+        {activeView === "overview" ? (
           <main className="flex flex-1 flex-col">
             <div className="@container/main flex flex-1 flex-col gap-2">
               <section className="flex flex-col gap-5 py-4 md:gap-6 md:py-6">
@@ -228,6 +229,10 @@ function DashboardShell({
                 </div>
               </section>
             </div>
+          </main>
+        ) : data.mode === "admin" && client ? (
+          <main className="flex flex-1 flex-col">
+            <AdminWorkspace client={client} />
           </main>
         ) : client && session ? (
           <main className="flex flex-1 flex-col">
