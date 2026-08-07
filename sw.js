@@ -1,13 +1,13 @@
 // Service worker — installable POS.
 // Network-first for the app HTML so redeploys appear on the next open
 // (no cache-clearing). Cache-first for static assets. Supabase always live.
-const CACHE = "pos-shell-v25";
+const CACHE = "pos-shell-v27";
 const SHELL = [
   "./",
   "./index.html",
-  "./app.css?v=2",
-  "./app.js?v=4",
-  "./core.js?v=1",
+  "./app.css?v=3",
+  "./app.js?v=6",
+  "./core.js?v=2",
   "./config.js?v=8",
   "./manifest.json",
   "./fonts/inter-400.ttf",
@@ -55,6 +55,9 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req).then((res) => {
         if (!res.ok) return res;
+        if (isHTML && !(res.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
+          return res;
+        }
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(cacheKey, copy));
         return res;

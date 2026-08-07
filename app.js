@@ -42,6 +42,17 @@ const safeImageUrl = (value)=>{
     return ["http:","https:","blob:"].includes(url.protocol)?url.href:"";
   }catch(_){ return ""; }
 };
+const publicError=(error,fallback="The request could not be completed. Try again.")=>{
+  const message=String(error?.message||error||"");
+  reportClientError(error,"client-operation");
+  if(/failed to fetch|network|timeout|timed out|abort/i.test(message))return "Connection failed. Check your internet and try again.";
+  if(/permission|not authorized|forbidden|manager required/i.test(message))return "You do not have permission to perform this action.";
+  if(/already exists|duplicate/i.test(message))return "That record already exists. Review the details and try again.";
+  if(/subscription.*(inactive|expired)|inactive.*subscription/i.test(message))return "This shop subscription is inactive. Contact the administrator.";
+  if(/insufficient stock|out of stock|unknown product|inactive product/i.test(message))return "The sale could not be completed because product stock changed. Refresh and try again.";
+  if(/shift.*(required|open|closed)|open.*shift/i.test(message))return "Check the active shift before continuing.";
+  return fallback;
+};
 const notify=(message,type="")=>{
   const item=document.createElement("div");
   item.className=`toast${type?` ${type}`:""}`;
@@ -342,7 +353,7 @@ $("sendResetBtn").onclick=async()=>{
     const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
     if(error) throw error;
     setModalMsg("resetMsg","If an account exists, check your email for a reset link.","ok");
-  }catch(err){ setModalMsg("resetMsg",err.message||"Unable to send the reset link. Try again.","err"); }
+  }catch(err){ setModalMsg("resetMsg",publicError(err,"Unable to send the reset link. Try again."),"err"); }
   finally{ button.disabled=false; button.textContent="Send reset link"; }
 };
 function showPasswordUpdate(){
@@ -371,7 +382,7 @@ $("updatePasswordBtn").onclick=async()=>{
     authOk(passwordFlow==="invite"
       ?"Password created. Sign in with your new password."
       :"Password updated. Sign in with your new password.");
-  }catch(err){ setModalMsg("passwordUpdateMsg",err.message||"Unable to update your password. Try again.","err"); }
+  }catch(err){ setModalMsg("passwordUpdateMsg",publicError(err,"Unable to update your password. Try again."),"err"); }
   finally{ button.disabled=false; button.textContent=passwordFlow==="invite"?"Create password":"Update password"; }
 };
 function setModalMsg(id,message,type=""){
@@ -380,6 +391,11 @@ function setModalMsg(id,message,type=""){
   el.textContent=message;
 }
 async function signOut(){
+  const queued=await listOfflineOrders().catch(()=>[]);
+  if(queued.length){
+    notify("Sync queued offline sales before signing out.","err");
+    return;
+  }
   await sb.auth.signOut();
   location.reload();
 }
@@ -475,7 +491,7 @@ async function loadAdminShops(){
     adminServerPaging=true;
   }
   if(error){
-    $("adminShops").innerHTML=`<div class="admin-empty">Could not load shops.<br>${escapeHtml(error.message)}</div>`;
+    $("adminShops").innerHTML=`<div class="admin-empty">${escapeHtml(publicError(error,"Could not load shops. Try again."))}</div>`;
     return;
   }
   const paged=data&&!Array.isArray(data)&&Array.isArray(data.rows);
@@ -574,7 +590,7 @@ function closeShopModal(){
 async function invokeAdminAction(body){
   const {data,error}=await sb.functions.invoke("admin-provision-shop",{body});
   if(error){
-    let message=error.message||"Request failed";
+    let message=publicError(error,"Could not create the shop. Try again.");
     try{
       const payload=await error.context.json();
       if(payload&&payload.error)message=payload.error;
@@ -623,7 +639,7 @@ $("shopForm").onsubmit=async(event)=>{
     closeShopModal();
     await loadAdminShops();
   }catch(error){
-    setModalMsg("shopFormMsg",error.message||"Request failed","err");
+    setModalMsg("shopFormMsg",publicError(error,"Could not update the shop. Try again."),"err");
   }finally{
     button.disabled=false;
   }
@@ -647,7 +663,7 @@ $("adminShops").onclick=async(event)=>{
     await invokeAdminAction({action,shopId});
     await loadAdminShops();
   }catch(error){
-    notify(error.message||"Could not update the shop");
+    notify(publicError(error,"Could not update the shop. Try again."),"err");
   }finally{
     button.disabled=false;
   }
@@ -813,7 +829,7 @@ async function reloadCatalogPage(){
   $("grid").innerHTML='<div class="empty"><div class="spin"></div>Loading…</div>';
   const result=await requestCatalogPage();
   if(requestId!==catalogRequestSequence)return;
-  if(result.error){$("grid").innerHTML='<div class="empty">Could not load products.<br>'+escapeHtml(result.error.message)+'</div>';return;}
+  if(result.error){$("grid").innerHTML='<div class="empty">'+escapeHtml(publicError(result.error,"Could not load products. Try again."))+'</div>';return;}
   await applyCatalogPage(result.data,false);
   updateOverview();renderGrid();
 }
@@ -823,7 +839,7 @@ async function loadNextCatalogPage(button){
   button.disabled=true;button.textContent="Loading…";
   const result=await requestCatalogPage(catalogCursor);
   if(requestId!==catalogRequestSequence)return;
-  if(result.error){notify("Could not load more products: "+result.error.message,"err");renderGrid();return;}
+  if(result.error){notify(publicError(result.error,"Could not load more products. Try again."),"err");renderGrid();return;}
   await applyCatalogPage(result.data,true);updateOverview();renderGrid();
 }
 
@@ -940,6 +956,7 @@ function changeQty(sku,d){ const e=cart.get(sku); if(!e)return;
   e.qty+=d;
   if(e.qty<=0)cart.delete(sku); else cart.set(sku,e); renderCartBar(); renderCartItems(); }
 function setDisc(sku,val){ const e=cart.get(sku); if(!e)return;
+  if(!canManage()){e.disc=0;cart.set(sku,e);notify("Manager approval is required for discounts.","err");renderCartTotals();return;}
   let d=parseFloat(val)||0; d=Math.max(0,Math.min(100,d)); resetCheckoutRequest(); e.disc=d/100; cart.set(sku,e); renderCartTotals(); }
 function lineBase(e){ return round2(unitOf(e.p)*e.qty*(1-(e.disc||0))); }
 function lineTax(e){
@@ -995,7 +1012,7 @@ function renderCartItems(){
     <div class="r1"><div class="cinm"><b>${escapeHtml(e.p.name)}</b><span>${money(unitOf(e.p))} each</span></div>
       <div class="qty"><button type="button" data-cart-action="decrease" data-sku="${escapeHtml(sku)}" aria-label="Decrease ${escapeHtml(e.p.name)}">−</button><b>${e.qty}</b><button type="button" data-cart-action="increase" data-sku="${escapeHtml(sku)}" aria-label="Increase ${escapeHtml(e.p.name)}">+</button></div>
       <div class="lt">${money(lineTotal(e))}</div></div>
-    <div class="r2">Discount % <input type="number" min="0" max="100" value="${Math.round((e.disc||0)*100)}" data-discount-sku="${escapeHtml(sku)}" aria-label="Discount percentage for ${escapeHtml(e.p.name)}"></div>
+    ${canManage()?`<div class="r2">Discount % <input type="number" min="0" max="100" value="${Math.round((e.disc||0)*100)}" data-discount-sku="${escapeHtml(sku)}" aria-label="Discount percentage for ${escapeHtml(e.p.name)}"></div>`:""}
   </div>`; });
   $("cartItems").innerHTML=html;
   $("cartItems").querySelectorAll("[data-cart-action]").forEach(button=>{
@@ -1092,7 +1109,7 @@ async function sendStkPush(){
     }
     throw new Error("Payment confirmation timed out. Check the transaction before retrying.");
   }catch(err){
-    $("stkStatus").textContent=err.message||"M-PESA is unavailable.";
+    $("stkStatus").textContent=publicError(err,"M-PESA is unavailable.");
     $("stkStatus").className="stk-status err";
   }finally{ $("sendStkBtn").disabled=false; }
 }
@@ -1154,7 +1171,7 @@ async function finalize(payment){
         notify("Only cash sales can be queued while offline.","err");
         return;
       }
-      await queueOfflineOrder({userId:session.user.id,payload,items,totals:{sub,tax,grand},party,mode,createdAt:new Date().toISOString()});
+      await queueOfflineOrder({userId:session.user.id,shopId:sessionContext.shop_id,payload,items,totals:{sub,tax,grand},party,mode,createdAt:new Date().toISOString()});
       applyQueuedInventory(items,mode);
       notify("Sale saved offline. It will sync automatically when the connection returns.");
       cart.clear();resetCheckoutRequest();renderCartBar();closeCart();renderGrid();updateOfflineState();
@@ -1184,11 +1201,11 @@ async function finalize(payment){
         p_payment_method:"CASH",p_cash_amount:payment.cash,p_mpesa_amount:0,
         p_mpesa_receipt:null,p_mpesa_phone:null
       };
-      await queueOfflineOrder({userId:session.user.id,payload,items,totals:{sub,tax,grand},party:payload.p_party,mode,createdAt:new Date().toISOString()});
+      await queueOfflineOrder({userId:session.user.id,shopId:sessionContext.shop_id,payload,items,totals:{sub,tax,grand},party:payload.p_party,mode,createdAt:new Date().toISOString()});
       applyQueuedInventory(items,mode);
       notify("Connection lost. The cash sale is queued and will sync automatically.");
       cart.clear();resetCheckoutRequest();renderCartBar();closeCart();renderGrid();updateOfflineState();
-    }else notify("Failed: "+(err.message||err));
+    }else notify(publicError(err,"The sale could not be completed. Try again."),"err");
   }
   finally{ $("checkoutBtn").disabled=false; }
 }
@@ -1254,7 +1271,7 @@ async function loadOrders(){
     .select("id,order_on,type,status,party,total_paid,payment_method,payment_status,etims_status,mpesa_receipt",{count:"exact"})
     .order("order_on",{ascending:false})
     .range(from,from+ORDER_PAGE_SIZE-1);
-  if(error){ $("ordersList").innerHTML='<div class="empty">'+escapeHtml(error.message)+'</div>'; return; }
+  if(error){ $("ordersList").innerHTML='<div class="empty">'+escapeHtml(publicError(error,"Could not load orders. Try again."))+'</div>'; return; }
   orderTotal=Number(count||0);
   if(!data.length&&orderPage>0){orderPage--;return loadOrders();}
   if(!data.length){ $("ordersList").innerHTML='<div class="empty">No orders yet.</div>';renderOrderPager();return; }
@@ -1336,7 +1353,7 @@ async function setStatus(id,status,paymentMethod,paymentStatus){
       p_order_id:id,p_status:status,p_reversal_reference:reversalReference
     })
     :await sb.rpc("posinv_set_order_status",{p_order_id:id,p_status:status});
-  if(error){ notify(error.message); return; }
+  if(error){ notify(publicError(error,"Could not complete the reversal. Try again."),"err"); return; }
   loadOrders(); loadData();
 }
 
@@ -1350,7 +1367,7 @@ async function loadLowStock(append=false){
   }));
   if(error){
     if(isMissingPagedCatalogRpc(error)){renderStock();return;}
-    $("stockList").innerHTML='<div class="empty">Could not load stock alerts.<br>'+escapeHtml(error.message)+'</div>';return;
+    $("stockList").innerHTML='<div class="empty">'+escapeHtml(publicError(error,"Could not load stock alerts. Try again."))+'</div>';return;
   }
   if(!data||data.version!==1||!Array.isArray(data.products)){
     $("stockList").innerHTML='<div class="empty">Could not verify stock alerts.</div>';return;
@@ -1429,7 +1446,8 @@ async function startScan(){
     scannerFrame=requestAnimationFrame(scanBarcodeFrame);
   }catch(err){
     await stopScan();
-    notify(`Camera unavailable: ${err.message||err}. Type the product name or SKU in search instead.`,"err");
+    reportClientError(err,"barcode-camera");
+    notify("Camera unavailable. Type the product name or SKU in search instead.","err");
   }
 }
 async function stopScan(){
@@ -1493,6 +1511,11 @@ function openAddProduct(pf){
 function renderAddPreview(){
   const src=addImgFile?URL.createObjectURL(addImgFile):safeImageUrl(addImgUrl);
   $("apPrevImg").src=src||"";
+  if(addImgFile&&src){
+    $("apPrevImg").onload=$("apPrevImg").onerror=()=>URL.revokeObjectURL(src);
+  }else{
+    $("apPrevImg").onload=$("apPrevImg").onerror=null;
+  }
   $("apPrevImg").classList.toggle("hidden",!src);
   $("apPrevEmpty").classList.toggle("hidden",Boolean(src));
 }
@@ -1513,7 +1536,7 @@ async function saveProduct(){
         const {error:ue}=await sb.storage.from("product-images").upload(path,addImgFile,{upsert:true,contentType:addImgFile.type});
         if(ue) throw ue;
         image_url=path;
-      }catch(ue){ notify("Saved without the photo — to enable photo uploads run 06_products_and_storage.sql.\n("+(ue.message||ue)+")"); }
+      }catch(ue){ publicError(ue);notify("Product saved without the photo. Ask an administrator to check photo storage.","err"); }
     }
     const {data:createdSku,error}=await sb.rpc("posinv_add_product_ke",{
       p_sku:sku,
@@ -1543,12 +1566,24 @@ async function saveProduct(){
       if(product){PRODUCTS.push(product);STOCK[product.sku]=Number(product.on_hand);}
     }
     addToCart(createdSku); openCart();
-  }catch(err){ notify("Could not save product: "+(err.message||err)); }
+  }catch(err){ notify(publicError(err,"Could not save the product. Try again."),"err"); }
   finally{ $("apSave").disabled=false; $("apSave").textContent="Save product"; }
 }
 
 $("addBtn").onclick=()=>{ if(canManage())openAddProduct({}); };
-$("apFile").addEventListener("change",(e)=>{ addImgFile=e.target.files[0]||null; if(addImgFile) addImgUrl=""; renderAddPreview(); });
+$("apFile").addEventListener("change",(e)=>{
+  const file=e.target.files[0]||null;
+  if(file&&!CORE.validProductImage(file)){
+    e.target.value="";
+    addImgFile=null;
+    notify("Use a JPEG, PNG, WebP, HEIC or HEIF image no larger than 5 MB.","err");
+    renderAddPreview();
+    return;
+  }
+  addImgFile=file;
+  if(addImgFile)addImgUrl="";
+  renderAddPreview();
+});
 $("apSave").onclick=saveProduct;
 $("cancelAddProductBtn").onclick=()=>closeDialog("addModal","addBtn");
 $("cancelScanBtn").onclick=stopScan;
@@ -1572,14 +1607,14 @@ async function queueOfflineOrder(order){
   });
   db.close();
 }
-async function listOfflineOrders(userId=session?.user?.id){
+async function listOfflineOrders(userId=session?.user?.id,shopId=sessionContext?.shop_id){
   const db=await openQueueDb();
   const rows=await new Promise((resolve,reject)=>{
     const request=db.transaction(QUEUE_STORE).objectStore(QUEUE_STORE).getAll();
     request.onsuccess=()=>resolve(request.result||[]);
     request.onerror=()=>reject(request.error);
   });
-  db.close();return userId?rows.filter(order=>order.userId===userId):[];
+  db.close();return userId&&shopId?rows.filter(order=>order.userId===userId&&order.shopId===shopId):[];
 }
 async function removeOfflineOrder(requestId){
   const db=await openQueueDb();
@@ -1603,13 +1638,17 @@ async function syncOfflineOrders(){
   try{
     const queued=await listOfflineOrders();
     for(const order of queued){
+      if(order.shopId!==sessionContext?.shop_id){
+        notify("A queued sale belongs to a different shop and was not synced.","err");
+        break;
+      }
       const {error}=await boundedQuery(
         sb.rpc("posinv_create_order_ke",order.payload).single(),
         20000
       );
       if(error){
         if(/stock|inactive|unknown product/i.test(error.message||"")){
-          notify(`Queued sale needs attention: ${error.message}`);
+          notify(publicError(error,"A queued sale needs attention. Review stock and try again."),"err");
           await loadData().catch(()=>{});
           break;
         }
@@ -1700,7 +1739,7 @@ function renderPendingMpesa(orders){
     if(!/^[A-Z0-9]{8,20}$/.test(normalized)){notify("Enter a valid M-PESA receipt.");return;}
     button.disabled=true;
     const {error}=await sb.rpc("posinv_reconcile_mpesa_order",{p_order_id:order.id,p_mpesa_receipt:normalized});
-    if(error){button.disabled=false;notify(error.message);return;}
+    if(error){button.disabled=false;notify(publicError(error,"Could not open the shift. Try again."),"err");return;}
     notify("M-PESA payment reconciled and queued for eTIMS.");
     loadOperations();
   });
@@ -1725,7 +1764,7 @@ async function openShift(){
   const amount=Number(value);
   if(!Number.isFinite(amount)||amount<0){notify("Enter a valid opening cash amount.");return;}
   const {data,error}=await sb.rpc("posinv_open_shift",{p_opening_cash:amount}).single();
-  if(error){notify(error.message);return;}activeShift=data;renderShift();
+  if(error){notify(publicError(error,"Could not close the shift. Try again."),"err");return;}activeShift=data;renderShift();
 }
 async function closeShift(){
   const value=await askText("Count the cash currently in the drawer (KSh)","","Close cashier shift");
@@ -1735,7 +1774,7 @@ async function closeShift(){
   const notes=await askText("Optional shift note","","Shift note");
   if(notes===null)return;
   const {data,error}=await sb.rpc("posinv_close_shift",{p_shift_id:activeShift.id,p_closing_cash:amount,p_notes:notes}).single();
-  if(error){notify(error.message);return;}
+  if(error){notify(publicError(error,"Could not load operations. Try again."),"err");return;}
   notify(`Expected ${money(data.expected_cash)} · Counted ${money(data.closing_cash)} · Difference ${money(data.cash_difference)}`);
   activeShift=null;loadOperations();
 }
@@ -1743,7 +1782,7 @@ async function renderSupplierOrders(orders){
   if(!orders.length){$("supplierOrders").innerHTML='<div class="listcard"><div class="meta">No supplier orders prepared yet.</div></div>';return;}
   const ids=orders.map(order=>order.id);
   const {data:items,error}=await sb.from("posinv_supplier_order_items").select("supplier_order_id,sku,product_name,qty,estimated_unit_cost").in("supplier_order_id",ids).order("product_name");
-  if(error){$("supplierOrders").innerHTML=`<div class="empty">${escapeHtml(error.message)}</div>`;return;}
+  if(error){$("supplierOrders").innerHTML=`<div class="empty">${escapeHtml(publicError(error,"Could not load supplier orders. Try again."))}</div>`;return;}
   const byOrder={};(items||[]).forEach(item=>(byOrder[item.supplier_order_id]??=[]).push(item));
   $("supplierOrders").innerHTML=orders.map(order=>{
     const rows=byOrder[order.id]||[];
@@ -1761,7 +1800,7 @@ async function renderSupplierOrders(orders){
   });
   $("supplierOrders").querySelectorAll("[data-mark-sent]").forEach(button=>button.onclick=async()=>{
     const {error}=await sb.rpc("posinv_mark_supplier_order",{p_order_id:Number(button.dataset.markSent),p_status:"SENT"});
-    if(error)notify(error.message);else loadOperations();
+    if(error)notify(publicError(error,"Could not update the supplier order. Try again."),"err");else loadOperations();
   });
 }
 function renderExpiry(batches){
@@ -1780,7 +1819,7 @@ $("createRestockBtn").onclick=async()=>{
   const vendor=await askText(`Vendor name\nAvailable: ${VENDORS.join(", ")}`,VENDORS[0]||"","Prepare supplier order");
   if(!vendor)return;
   const {data,error}=await sb.rpc("posinv_create_restock_order",{p_vendor_name:vendor});
-  if(error)notify(error.message);else{notify(`Supplier order #${data} prepared.`);loadOperations();}
+  if(error)notify(publicError(error,"Could not prepare the supplier order. Try again."),"err");else{notify(`Supplier order #${data} prepared.`);loadOperations();}
 };
 $("shareReportBtn").onclick=()=>{
   if(!ownerReport)return;
@@ -1790,7 +1829,7 @@ $("sendReportBtn").onclick=async()=>{
   $("sendReportBtn").disabled=true;
   const {error}=await sb.functions.invoke("owner-daily-report",{body:{}});
   $("sendReportBtn").disabled=false;
-  if(error)notify(`Automatic WhatsApp delivery is not configured: ${error.message}`);
+  if(error)notify(publicError(error,"Automatic WhatsApp delivery is not configured."),"err");
   else notify("Owner report sent.");
 };
 function fillSettings(){
@@ -1816,7 +1855,7 @@ $("saveSettingsBtn").onclick=async()=>{
     p_mpesa_shortcode_type:$("setMpesaType").value
   });
   button.disabled=false;
-  if(error){notify(error.message);return;}
+  if(error){notify(publicError(error,"Could not save Kenya settings. Try again."),"err");return;}
   STORE_SETTINGS={...STORE_SETTINGS,...data};applyLanguage(STORE_SETTINGS.default_language);
   $("storeName").textContent=STORE_SETTINGS.store_name;notify("Kenya settings saved.");loadData();
 };
@@ -1835,7 +1874,9 @@ function startVoice(){
     const spoken=String(event.results[0][0].transcript||"").trim().toLowerCase();
     const quantities={one:1,two:2,three:3,four:4,five:5,moja:1,mbili:2,tatu:3,nne:4,tano:5};
     const qtyMatch=spoken.match(/\b(\d+|one|two|three|four|five|moja|mbili|tatu|nne|tano)\b/);
-    const qty=qtyMatch?(Number(qtyMatch[1])||quantities[qtyMatch[1]]||1):1;
+    const requestedQty=qtyMatch?(Number(qtyMatch[1])||quantities[qtyMatch[1]]||1):1;
+    const qty=CORE.boundedVoiceQuantity(requestedQty);
+    if(qty<requestedQty)notify("Voice quantities are limited to 50 items per command.");
     const query=spoken.replace(/\b(add|ongeza|weka|one|two|three|four|five|moja|mbili|tatu|nne|tano|\d+)\b/g," ").replace(/\s+/g," ").trim();
     const product=PRODUCTS.find(item=>item.name.toLowerCase().includes(query)||query.includes(item.name.toLowerCase()));
     if(product){

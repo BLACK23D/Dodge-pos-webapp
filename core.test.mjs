@@ -26,3 +26,17 @@ test("admin pagination stays within available pages",()=>{
   assert.equal(core.nextBoundedPage(0,"next",101,50),1);
   assert.equal(core.nextBoundedPage(2,"next",101,50),2);
 });
+
+test("voice quantities are positive safe integers capped at fifty",()=>{
+  assert.equal(core.boundedVoiceQuantity(3),3);
+  assert.equal(core.boundedVoiceQuantity(999999999),50);
+  assert.equal(core.boundedVoiceQuantity(-1),1);
+  assert.equal(core.boundedVoiceQuantity(Number.MAX_VALUE),1);
+});
+
+test("product images enforce supported types and five megabyte limit",()=>{
+  assert.equal(core.validProductImage({size:1024,type:"image/jpeg"}),true);
+  assert.equal(core.validProductImage({size:6*1024*1024,type:"image/jpeg"}),false);
+  assert.equal(core.validProductImage({size:1024,type:"image/svg+xml"}),false);
+  assert.equal(core.validProductImage({size:1024,type:"text/html"}),false);
+});

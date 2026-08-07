@@ -40,7 +40,7 @@ const humanError = (error: unknown) => {
     return "Confirm your email before signing in."
   if (/failed to fetch|network/i.test(message))
     return "The dashboard cannot reach Supabase. Check your connection and try again."
-  return message.replace(/^Error:\s*/i, "")
+  return "The dashboard could not be loaded. Try again."
 }
 
 function DashboardLoading() {
