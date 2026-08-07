@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source=await readFile(new URL("core.js",import.meta.url),"utf8");
-const sandbox={globalThis:{}};
+const sandbox={globalThis:{},URL};
 vm.runInNewContext(source,sandbox,{filename:"core.js"});
 const core=sandbox.globalThis.POS_CORE;
 
@@ -39,4 +39,14 @@ test("product images enforce supported types and five megabyte limit",()=>{
   assert.equal(core.validProductImage({size:6*1024*1024,type:"image/jpeg"}),false);
   assert.equal(core.validProductImage({size:1024,type:"image/svg+xml"}),false);
   assert.equal(core.validProductImage({size:1024,type:"text/html"}),false);
+});
+
+test("product image URLs allow only app, project storage and Open Food Facts",()=>{
+  const base="https://pos.example.com/";
+  const supabase="https://project.supabase.co";
+  assert.equal(core.allowedProductImageUrl("/images/item.png",base,supabase),"https://pos.example.com/images/item.png");
+  assert.equal(core.allowedProductImageUrl("https://project.supabase.co/storage/v1/object/sign/product-images/a",base,supabase).startsWith(supabase),true);
+  assert.equal(core.allowedProductImageUrl("https://images.openfoodfacts.org/images/products/a.jpg",base,supabase).startsWith("https://images.openfoodfacts.org/"),true);
+  assert.equal(core.allowedProductImageUrl("https://tracker.example.net/pixel.png",base,supabase),"");
+  assert.equal(core.allowedProductImageUrl("javascript:alert(1)",base,supabase),"");
 });

@@ -35,13 +35,7 @@ const lowStock=()=>Number(STORE_SETTINGS.low_stock||10);
 const escapeHtml = (value)=>String(value??"").replace(/[&<>"']/g,(ch)=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 }[ch]));
-const safeImageUrl = (value)=>{
-  if(!value)return "";
-  try{
-    const url=new URL(String(value),location.href);
-    return ["http:","https:","blob:"].includes(url.protocol)?url.href:"";
-  }catch(_){ return ""; }
-};
+const safeImageUrl=(value)=>CORE.allowedProductImageUrl(value,location.href,CFG.SUPABASE_URL);
 const publicError=(error,fallback="The request could not be completed. Try again.")=>{
   const message=String(error?.message||error||"");
   reportClientError(error,"client-operation");
@@ -1699,13 +1693,13 @@ async function loadOperations(){
     sb.rpc("posinv_owner_daily_report"),
     sb.from("posinv_supplier_orders").select("id,vendor_name,status,created_at,sent_at").order("created_at",{ascending:false}).limit(8),
     sb.from("posinv_stock_batches").select("id,sku,batch_number,expires_on,qty_remaining,vendor_name").gt("qty_remaining",0).not("expires_on","is",null).order("expires_on").limit(20),
-    canManage()
+    canManage()&&CFG.ENABLE_MPESA===true
       ? sb.from("posinv_orders").select("id,party,mpesa_amount,mpesa_receipt,order_on").eq("type","SALE").eq("payment_status","PENDING").in("payment_method",["MPESA","SPLIT"]).order("order_on",{ascending:false}).limit(50)
       : Promise.resolve({data:[],error:null})
   ]);
   const migrationError=shiftResult.error||reportResult.error||supplierResult.error||batchResult.error||pendingMpesaResult.error;
   if(migrationError){
-    $("opsMetrics").innerHTML=`<div class="empty">Kenya operations need backend migration 11.<br>${escapeHtml(migrationError.message)}</div>`;
+    $("opsMetrics").innerHTML=`<div class="empty">${escapeHtml(publicError(migrationError,"Kenya operations could not be loaded. Try again."))}</div>`;
     return;
   }
   activeShift=shiftResult.data||null;ownerReport=reportResult.data||{};
@@ -1724,8 +1718,8 @@ async function loadOperations(){
   updateOfflineState();
 }
 function renderPendingMpesa(orders){
-  $("mpesaReconcileSection").classList.toggle("hidden",!canManage()||!orders.length);
-  if(!canManage()||!orders.length){$("pendingMpesaList").innerHTML="";return;}
+  $("mpesaReconcileSection").classList.toggle("hidden",CFG.ENABLE_MPESA!==true||!canManage()||!orders.length);
+  if(CFG.ENABLE_MPESA!==true||!canManage()||!orders.length){$("pendingMpesaList").innerHTML="";return;}
   $("pendingMpesaList").innerHTML=orders.map(order=>`<div class="listcard">
     <div class="top"><b>#${order.id} · ${escapeHtml(order.party||"Walk-in")}</b><span class="badge b-Open">PENDING</span></div>
     <div class="meta">M-PESA ${money(order.mpesa_amount)} · ${new Date(order.order_on).toLocaleString()}</div>
