@@ -62,6 +62,7 @@ export function AdminWorkspace({ client }: { client: SupabaseClient }) {
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const [formMode, setFormMode] = React.useState<FormMode>("create")
   const [target, setTarget] = React.useState<ShopRow | null>(null)
+  const [statusTarget, setStatusTarget] = React.useState<ShopRow | null>(null)
   const [plan, setPlan] = React.useState<Plan>("MONTHLY")
   const [pending, setPending] = React.useState(false)
   const [form, setForm] = React.useState({
@@ -172,18 +173,15 @@ export function AdminWorkspace({ client }: { client: SupabaseClient }) {
     }
   }
 
-  const changeStatus = async (shop: ShopRow) => {
+  const changeStatus = async () => {
+    if (!statusTarget) return
+    const shop = statusTarget
     const action = shop.status === "SUSPENDED" ? "activate" : "suspend"
-    if (
-      !window.confirm(
-        `${action === "suspend" ? "Suspend" : "Activate"} ${shop.name}?`
-      )
-    )
-      return
     setPending(true)
     setError(null)
     try {
       await provisionShop(client, { action, shopId: shop.id })
+      setStatusTarget(null)
       await refresh()
     } catch (reason) {
       setError(
@@ -319,7 +317,7 @@ export function AdminWorkspace({ client }: { client: SupabaseClient }) {
                                 : "destructive"
                             }
                             disabled={pending}
-                            onClick={() => void changeStatus(shop)}
+                            onClick={() => setStatusTarget(shop)}
                           >
                             {shop.status === "SUSPENDED"
                               ? "Activate"
@@ -409,6 +407,37 @@ export function AdminWorkspace({ client }: { client: SupabaseClient }) {
                 : formMode === "create"
                   ? "Create shop and invite owner"
                   : "Confirm renewal"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+      <Sheet
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => !open && setStatusTarget(null)}
+      >
+        <SheetContent className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>
+              {statusTarget?.status === "SUSPENDED" ? "Activate" : "Suspend"}{" "}
+              {statusTarget?.name}
+            </SheetTitle>
+            <SheetDescription>
+              This changes whether the shop owner and staff can access
+              operational POS data.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetFooter>
+            <Button
+              variant={
+                statusTarget?.status === "SUSPENDED" ? "default" : "destructive"
+              }
+              disabled={pending}
+              onClick={() => void changeStatus()}
+            >
+              Confirm{" "}
+              {statusTarget?.status === "SUSPENDED"
+                ? "activation"
+                : "suspension"}
             </Button>
           </SheetFooter>
         </SheetContent>

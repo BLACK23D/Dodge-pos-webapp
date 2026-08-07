@@ -991,6 +991,11 @@ function OrdersWorkspace({
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [acting, setActing] = React.useState<number | null>(null)
+  const [actionTarget, setActionTarget] = React.useState<{
+    order: PosOrder
+    status: "Refund" | "Void"
+  } | null>(null)
+  const [reversal, setReversal] = React.useState("")
   const refresh = React.useCallback(async () => {
     setLoading(true)
     setError(null)
@@ -1022,27 +1027,25 @@ function OrdersWorkspace({
       active = false
     }
   }, [client, page])
-  const action = async (order: PosOrder, status: "Refund" | "Void") => {
+  const action = async () => {
+    if (!actionTarget) return
+    const { order, status } = actionTarget
     const needsReversal =
       ["MPESA", "SPLIT"].includes(order.paymentMethod) &&
       order.paymentStatus === "CONFIRMED"
-    const reversal = needsReversal
-      ? window
-          .prompt("Enter the provider reversal reference")
-          ?.trim()
-          .toUpperCase()
-      : undefined
-    if (needsReversal && !reversal?.match(/^[A-Z0-9-]{8,40}$/))
+    const normalized = reversal.trim().toUpperCase()
+    if (needsReversal && !normalized.match(/^[A-Z0-9-]{8,40}$/))
       return setError("A valid provider reversal reference is required.")
-    if (
-      !window.confirm(
-        `Mark order #${order.id} as ${status}? Inventory will be adjusted.`
-      )
-    )
-      return
     setActing(order.id)
     try {
-      await updateOrderStatus(client, order, status, reversal)
+      await updateOrderStatus(
+        client,
+        order,
+        status,
+        needsReversal ? normalized : undefined
+      )
+      setActionTarget(null)
+      setReversal("")
       await refresh()
     } catch (reason) {
       setError(errorMessage(reason))
@@ -1129,7 +1132,11 @@ function OrdersWorkspace({
                                 acting === order.id ||
                                 ["Void", "Refund"].includes(order.status)
                               }
-                              onClick={() => void action(order, "Refund")}
+                              onClick={() => {
+                                setError(null)
+                                setReversal("")
+                                setActionTarget({ order, status: "Refund" })
+                              }}
                             >
                               Refund
                             </Button>
@@ -1140,7 +1147,11 @@ function OrdersWorkspace({
                                 acting === order.id ||
                                 ["Void", "Refund"].includes(order.status)
                               }
-                              onClick={() => void action(order, "Void")}
+                              onClick={() => {
+                                setError(null)
+                                setReversal("")
+                                setActionTarget({ order, status: "Void" })
+                              }}
                             >
                               Void
                             </Button>
@@ -1180,6 +1191,57 @@ function OrdersWorkspace({
           </CardFooter>
         </Card>
       )}
+      <Sheet
+        open={Boolean(actionTarget)}
+        onOpenChange={(open) => !open && setActionTarget(null)}
+      >
+        <SheetContent className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>
+              {actionTarget?.status} order #{actionTarget?.order.id}
+            </SheetTitle>
+            <SheetDescription>
+              This protected action adjusts inventory and cannot be treated as a
+              cosmetic status change.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 px-4">
+            {actionTarget &&
+            ["MPESA", "SPLIT"].includes(actionTarget.order.paymentMethod) &&
+            actionTarget.order.paymentStatus === "CONFIRMED" ? (
+              <Field>
+                <FieldLabel htmlFor="reversal-reference">
+                  Provider reversal reference
+                </FieldLabel>
+                <Input
+                  id="reversal-reference"
+                  value={reversal}
+                  onChange={(event) =>
+                    setReversal(event.target.value.toUpperCase())
+                  }
+                />
+              </Field>
+            ) : null}
+            {error ? (
+              <Alert variant="destructive">
+                <AlertTitle>Action blocked</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+          <SheetFooter>
+            <Button
+              variant={
+                actionTarget?.status === "Void" ? "destructive" : "default"
+              }
+              disabled={acting === actionTarget?.order.id}
+              onClick={() => void action()}
+            >
+              Confirm {actionTarget?.status.toLowerCase()}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </section>
   )
 }
