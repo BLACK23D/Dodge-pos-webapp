@@ -79,3 +79,8 @@ RLS-protected Supabase reads.
 The Supabase publishable key in `config.js` is a client identifier. Never place
 a service-role key, payment credential, signing key, or provider secret in this
 repository.
+
+GitHub Actions are pinned to immutable commit SHAs. For upgrades, resolve the
+official major tag with `git ls-remote`, review the release and changelog, keep
+the major-version comment beside the replacement SHA, and require the complete
+CI workflow to pass before merging.

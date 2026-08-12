@@ -16,6 +16,19 @@ const [html, appScript, config, serviceWorker, vercel] = await Promise.all([
   read("vercel.json"),
 ]);
 
+const workflow = await read(".github/workflows/ci.yml");
+const actionReferences = workflow
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter((line) => /^-?\s*uses:/.test(line));
+requireCheck(actionReferences.length > 0, "CI workflow has no action references");
+for (const reference of actionReferences) {
+  requireCheck(
+    /@[0-9a-f]{40}(?:\s+#\s+[^\s]+)?$/.test(reference),
+    `CI contains a mutable action reference: ${reference}`,
+  );
+}
+
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
 const duplicateIds = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
 requireCheck(!duplicateIds.length, `Duplicate element IDs: ${duplicateIds.join(", ")}`);
